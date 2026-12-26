@@ -33,6 +33,18 @@ static SEEN: AtomicU32 = AtomicU32::new(u32::MAX);
 pub static BG: AtomicU32 = AtomicU32::new(0);
 pub static PICK: AtomicBool = AtomicBool::new(false);
 static PICKED: AtomicU32 = AtomicU32::new(u32::MAX);
+pub fn bg_file() -> std::path::PathBuf {
+    file().with_file_name("smooth-custom-bg.txt")
+}
+/// The default backdrop: violet and pink above, deep blue below.
+pub fn purple(bgra: &mut [u8], w: usize) {
+    let h = (bgra.len() / 4 / w).max(1);
+    for (i, p) in bgra.chunks_exact_mut(4).enumerate() {
+        let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+        let mix = |a: f32, b: f32, c: f32, d: f32| ((a + (b - a) * x) * (1.0 - y) + (c + (d - c) * x) * y) as u8;
+        p.copy_from_slice(&[mix(192.0, 125.0, 120.0, 135.0), mix(57.0, 70.0, 45.0, 50.0), mix(80.0, 190.0, 40.0, 115.0), 255]);
+    }
+}
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
