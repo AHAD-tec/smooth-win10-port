@@ -109,6 +109,8 @@ impl Island {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    #[serde(default)]
+    pub custom: Custom,
     pub general: General,
     pub look: Look,
     pub bar: Bar,
@@ -445,5 +447,22 @@ mod tests {
     fn values_are_clamped() {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Custom {
+    pub ghost: bool,
+    pub ghost_opacity: u8,
+    pub ghost_key: char,
+    pub xray: bool,
+    pub xray_key: u8,
+    pub thock: bool,
+    pub ripple: bool,
+}
+impl Default for Custom {
+    fn default() -> Self {
+        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false }
     }
 }

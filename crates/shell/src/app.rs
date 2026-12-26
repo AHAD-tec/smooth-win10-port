@@ -1067,18 +1067,19 @@ impl App {
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
+        self.st.cfg.look.glass == Glass::Solid
     }
     pub fn restyle(&mut self) {
+        crate::extras::apply(&self.st.cfg.custom);
         let solid = self.solid();
         for s in &mut self.screens {
-            let wall = self.walls.get(&s.m.id).filter(|_| self.st.cfg.look.glass == Glass::Wallpaper);
+            let wall = self.walls.get(&s.m.id).filter(|_| self.st.cfg.look.glass != Glass::Solid);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.st.cfg.look.glass == Glass::Wallpaper { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = if self.st.cfg.look.glass != Glass::Solid { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
     }
@@ -1881,6 +1882,7 @@ impl App {
     }
 
     pub fn save(&mut self) {
+        crate::extras::apply(&self.st.cfg.custom);
         let u = std::mem::take(&mut self.unsaved);
         let st = &self.st;
         let mut ok = true;

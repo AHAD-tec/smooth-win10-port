@@ -1,15 +1,49 @@
-//! Ghost mode (Ctrl+Alt+G) and keyboard thock (Ctrl+Alt+K), on their own thread.
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+//! Custom features, on their own thread: ghost mode, X-ray peek, keyboard thock, click ripples.
+use smooth_core::config::Custom;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::OnceLock;
-use windows::core::PCWSTR;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Media::Audio::*;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+static GHOST: AtomicBool = AtomicBool::new(true);
+static ALPHA: AtomicU32 = AtomicU32::new(0);
+static GKEY: AtomicU32 = AtomicU32::new('G' as u32);
+static XRAY: AtomicBool = AtomicBool::new(true);
+static XKEY: AtomicU32 = AtomicU32::new(0xA3);
 static THOCK: AtomicBool = AtomicBool::new(false);
+static RIPPLE: AtomicBool = AtomicBool::new(false);
+static TID: AtomicU32 = AtomicU32::new(0);
+static HELD: AtomicBool = AtomicBool::new(false);
+const SETUP: u32 = WM_APP + 1;
+const CLICK: u32 = WM_APP + 2;
+const PEEK: u32 = WM_APP + 3;
+const SIZE_PX: i32 = 120;
 
-/// A short, low, fading knock as a WAV file in memory.
+pub fn apply(c: &Custom) {
+    GHOST.store(c.ghost, Relaxed);
+    ALPHA.store(c.ghost_opacity as u32, Relaxed);
+    GKEY.store(c.ghost_key as u32, Relaxed);
+    XRAY.store(c.xray, Relaxed);
+    XKEY.store(c.xray_key as u32, Relaxed);
+    THOCK.store(c.thock, Relaxed);
+    RIPPLE.store(c.ripple, Relaxed);
+    post(SETUP, 0, 0);
+}
+
+fn post(m: u32, w: usize, l: isize) {
+    let t = TID.load(Relaxed);
+    if t != 0 {
+        unsafe {
+            let _ = PostThreadMessageW(t, m, WPARAM(w), LPARAM(l));
+        }
+    }
+}
+
 fn wav() -> &'static [u8] {
     static W: OnceLock<Vec<u8>> = OnceLock::new();
     W.get_or_init(|| {
@@ -33,53 +67,155 @@ fn wav() -> &'static [u8] {
 
 unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
-        if code >= 0 && w.0 as u32 == WM_KEYDOWN && THOCK.load(Relaxed) {
-            let _ = PlaySoundW(PCWSTR(wav().as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+        if code >= 0 {
+            let vk = (*(l.0 as *const KBDLLHOOKSTRUCT)).vkCode;
+            let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            if vk == XKEY.load(Relaxed) && XRAY.load(Relaxed) && HELD.swap(down, Relaxed) != down {
+                post(PEEK, down as usize, 0);
+            }
+            if down && THOCK.load(Relaxed) {
+                let _ = PlaySoundW(PCWSTR(wav().as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+            }
         }
         CallNextHookEx(None, code, w, l)
     }
 }
 
-/// Make the front window see-through and click-through, or give the last one back.
-unsafe fn ghost(saved: &mut Option<(HWND, isize)>) {
+unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
-        if let Some((h, style)) = saved.take() {
-            SetWindowLongPtrW(h, GWL_EXSTYLE, style);
-            if style as u32 & WS_EX_TOPMOST.0 == 0 {
-                let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
-            return;
+        if code >= 0 && w.0 as u32 == WM_LBUTTONDOWN && RIPPLE.load(Relaxed) {
+            let p = (*(l.0 as *const MSLLHOOKSTRUCT)).pt;
+            post(CLICK, p.x as usize, p.y as isize);
         }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
+unsafe fn front() -> Option<HWND> {
+    unsafe {
         let h = GetForegroundWindow();
         let mut name = [0u16; 64];
         let n = GetClassNameW(h, &mut name) as usize;
         let class = String::from_utf16_lossy(&name[..n]);
-        if h.0.is_null() || matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
-            return;
-        }
+        (!h.0.is_null() && !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd")).then_some(h)
+    }
+}
+
+type Saved = Option<(HWND, isize)>;
+
+unsafe fn fade(alpha: u8, through: bool) -> Saved {
+    unsafe {
+        let h = front()?;
         let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        SetWindowLongPtrW(h, GWL_EXSTYLE, style | (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize);
-        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 190, LWA_ALPHA);
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        *saved = Some((h, style));
+        let extra = if through { WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 } else { WS_EX_LAYERED.0 };
+        SetWindowLongPtrW(h, GWL_EXSTYLE, style | extra as isize);
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), alpha, LWA_ALPHA);
+        if through {
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        Some((h, style))
+    }
+}
+
+unsafe fn restore(s: &mut Saved) {
+    unsafe {
+        if let Some((h, style)) = s.take() {
+            let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, style);
+            if style as u32 & WS_EX_TOPMOST.0 == 0 {
+                let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+        }
+    }
+}
+
+unsafe fn busy() -> bool {
+    unsafe {
+        let Some(h) = front() else { return false };
+        let mut r = RECT::default();
+        let _ = GetWindowRect(h, &mut r);
+        r.right - r.left >= GetSystemMetrics(SM_CXSCREEN) && r.bottom - r.top >= GetSystemMetrics(SM_CYSCREEN)
+    }
+}
+
+/// One frame of the ripple: two soft rings that grow and fade.
+unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32) {
+    unsafe {
+        let px = std::slice::from_raw_parts_mut(bits, (SIZE_PX * SIZE_PX) as usize);
+        let half = SIZE_PX as f32 / 2.0;
+        for (i, p) in px.iter_mut().enumerate() {
+            let d = ((i as i32 % SIZE_PX) as f32 - half).hypot((i as i32 / SIZE_PX) as f32 - half);
+            let ring = |r: f32| (1.0 - (d - r).abs() / 7.0).max(0.0);
+            let a = ((ring(t * 52.0) + 0.5 * ring(t * 30.0)).min(1.0) * (1.0 - t) * 170.0) as u32;
+            *p = a << 24 | (a * 7 / 10) << 16 | (a * 9 / 10) << 8 | a;
+        }
+        let pos = POINT { x: at.x - SIZE_PX / 2, y: at.y - SIZE_PX / 2 };
+        let size = SIZE { cx: SIZE_PX, cy: SIZE_PX };
+        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        let _ = UpdateLayeredWindow(win, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
     }
 }
 
 pub fn start() {
     std::thread::spawn(|| unsafe {
-        let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-        let _ = RegisterHotKey(None, 1, mods, 'G' as u32);
-        let _ = RegisterHotKey(None, 2, mods, 'K' as u32);
-        let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key), None, 0);
-        let mut saved = None;
         let mut m = MSG::default();
+        let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
+        TID.store(GetCurrentThreadId(), Relaxed);
+        let _k = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key), None, 0);
+        let _m = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0);
+        let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        let Ok(win) = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None) else { return };
+        let dc = CreateCompatibleDC(None);
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: 40, biWidth: SIZE_PX, biHeight: -SIZE_PX, biPlanes: 1, biBitCount: 32, ..Default::default() };
+        let mut bits = std::ptr::null_mut();
+        let Ok(bmp) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else { return };
+        SelectObject(dc, bmp.into());
+        let register = || {
+            let _ = UnregisterHotKey(None, 1);
+            if GHOST.load(Relaxed) {
+                let _ = RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, GKEY.load(Relaxed));
+            }
+        };
+        register();
+        let (mut ghost, mut peek): (Saved, Saved) = (None, None);
+        let (mut at, mut t, mut timer) = (POINT::default(), 0.0f32, 0usize);
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-            if m.message == WM_HOTKEY {
-                match m.wParam.0 {
-                    1 => ghost(&mut saved),
-                    _ => {
-                        THOCK.fetch_xor(true, Relaxed);
+            match m.message {
+                WM_HOTKEY if ghost.is_some() => restore(&mut ghost),
+                WM_HOTKEY => ghost = fade(ALPHA.load(Relaxed) as u8, true),
+                SETUP => {
+                    register();
+                    if !GHOST.load(Relaxed) {
+                        restore(&mut ghost);
                     }
+                }
+                PEEK => {
+                    restore(&mut peek);
+                    if m.wParam.0 == 1 && ghost.is_none() {
+                        peek = fade(0, false);
+                    }
+                }
+                CLICK if !busy() => {
+                    at = POINT { x: m.wParam.0 as i32, y: m.lParam.0 as i32 };
+                    t = 0.0;
+                    let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
+                    if timer == 0 {
+                        timer = SetTimer(None, 0, 16, None);
+                    }
+                }
+                WM_TIMER if m.hwnd.0.is_null() && m.wParam.0 == timer => {
+                    t += 0.05;
+                    if t >= 1.0 {
+                        let _ = KillTimer(None, timer);
+                        timer = 0;
+                        let _ = ShowWindow(win, SW_HIDE);
+                    } else {
+                        frame(win, dc, bits.cast(), at, t);
+                    }
+                }
+                _ => {
+                    DispatchMessageW(&m);
                 }
             }
         }

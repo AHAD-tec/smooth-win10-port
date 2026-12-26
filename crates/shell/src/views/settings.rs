@@ -29,6 +29,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
+        Page::Custom => (g::BOLT, "Custom Features"),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -187,6 +188,18 @@ fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     match p {
+        Page::Custom => {
+            l.section("Ghost mode (Ctrl + Alt + key)");
+            l.toggle("Ghost mode", "Front window turns click-through; press again to restore", cfg.custom.ghost, |c| c.custom.ghost ^= true);
+            l.pick("Visibility", "Invisible to see behind it, Full to watch it", picks!(cfg.custom.ghost_opacity, custom.ghost_opacity; "Invisible" => 0u8, "40%" => 100u8, "75%" => 190u8, "Full" => 255u8));
+            l.pick("Key", "", picks!(cfg.custom.ghost_key, custom.ghost_key; "G" => 'G', "H" => 'H', "Q" => 'Q'));
+            l.section("X-ray peek");
+            l.toggle("X-ray peek", "Hold the key to make the front window invisible", cfg.custom.xray, |c| c.custom.xray ^= true);
+            l.pick("Hold key", "", picks!(cfg.custom.xray_key, custom.xray_key; "Right Ctrl" => 0xA3u8, "Right Shift" => 0xA1u8, "Scroll Lock" => 0x91u8));
+            l.section("Fun");
+            l.toggle("Keyboard thock", "A soft knock on every key press", cfg.custom.thock, |c| c.custom.thock ^= true);
+            l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
+        }
         Page::General => {
             l.section(tr("Basics"));
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl));
