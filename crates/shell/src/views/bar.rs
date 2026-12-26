@@ -229,6 +229,14 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
 }
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
+    // Extra room on both sides makes the pill as big as chosen.
+    let pad = st.cfg.custom.pads.get(i as usize).copied().unwrap_or(0) as f32;
+    f.gap(pad);
+    island_inner(f, st, ctx, i);
+    f.gap(pad);
+}
+
+fn island_inner(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {

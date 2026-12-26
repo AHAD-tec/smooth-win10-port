@@ -132,6 +132,21 @@ fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
         Ok(out)
     }
 }
+/// Changes one program's volume and returns the new level.
+pub fn nudge(exe: &str, by: f32) -> Option<f32> {
+    unsafe {
+        let d = enumerator().ok()?.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
+        let mut out = None;
+        for (_, v, e) in controls(&d).ok()? {
+            if e.eq_ignore_ascii_case(exe) {
+                let n = (v.GetMasterVolume().ok()? + by).clamp(0.0, 1.0);
+                let _ = v.SetMasterVolume(n, std::ptr::null());
+                out = Some(n);
+            }
+        }
+        out
+    }
+}
 fn sessions(d: &IMMDevice) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     for (c, v, exe) in controls(d).unwrap_or_default() {

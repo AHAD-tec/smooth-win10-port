@@ -449,12 +449,34 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
     thread("wallpaper", move || {
         let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
         let accent = smooth_core::color::accent(&small.rgba());
+        let mode = crate::extras::BG.load(SeqCst);
+        if crate::extras::PICK.swap(false, SeqCst) {
+            if let Some(p) = crate::pick::file() {
+                let _ = std::fs::write(crate::extras::picture(), p);
+            }
+        }
+        let own = std::fs::read_to_string(crate::extras::picture()).ok().filter(|_| mode == 1);
         let blurred = screens
             .into_iter()
             .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 4).max(1) as u32, (h / 4).max(1) as u32);
+                let picture = own.clone().map_or_else(|| os::wallpaper::current(x + w / 2, y + h / 2), os::wallpaper::Picture::File);
+                let mut p = os::wallpaper::pixels(&picture, (w / 4).max(1) as u32, (h / 4).max(1) as u32);
                 p.blur(3);
-                for c in p.bgra.chunks_exact_mut(4) {
+                // The purple look of the original, also until a picture is chosen.
+                if mode == 0 || (mode == 1 && own.is_none()) {
+                    let (wide, high) = ((w / 4).max(1) as usize, (h / 4).max(1) as usize);
+                    let stops = [[79.0, 57.0, 192.0], [30.0, 98.0, 200.0], [138.0, 51.0, 174.0], [240.0f32, 126.0, 104.0]];
+                    for (i, c) in p.bgra.chunks_exact_mut(4).enumerate() {
+                        let at = (i % wide) as f32 / wide as f32 * 3.0;
+                        let (n, f) = ((at as usize).min(2), at.fract());
+                        let shade = 0.75 + 0.25 * (i / wide) as f32 / high as f32;
+                        for k in 0..3 {
+                            c[2 - k] = ((stops[n][k] + (stops[n + 1][k] - stops[n][k]) * f) * shade) as u8;
+                        }
+                        c[3] = 255;
+                    }
+                }
+                for c in p.bgra.chunks_exact_mut(4).filter(|_| mode != 0) {
                     let l = (c[0] as f32 + c[1] as f32 + c[2] as f32) / 3.0;
                     for v in &mut c[..3] {
                         *v = ((l + (*v as f32 - l) * 1.5) * 1.15 + 22.0).clamp(0.0, 255.0) as u8;

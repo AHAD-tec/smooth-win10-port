@@ -29,6 +29,10 @@ static KEYS: [AtomicU32; 2] = [AtomicU32::new(0x47_A4_A2), AtomicU32::new(0x58_A
 static REC: AtomicU32 = AtomicU32::new(0);
 static TAKEN: AtomicU32 = AtomicU32::new(0);
 static SEEN: AtomicU32 = AtomicU32::new(u32::MAX);
+/// 0 purple, 1 own picture, 2 Windows wallpaper.
+pub static BG: AtomicU32 = AtomicU32::new(0);
+pub static PICK: AtomicBool = AtomicBool::new(false);
+static PICKED: AtomicU32 = AtomicU32::new(u32::MAX);
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
@@ -57,7 +61,16 @@ fn hit(i: usize, vk: u32) -> bool {
     keys.split_last().is_some_and(|(last, held)| *last as u32 == vk && held.iter().all(|k| DOWN[*k as usize].load(Relaxed)))
 }
 
+pub fn picture() -> std::path::PathBuf {
+    file().with_file_name("smooth-custom-background.txt")
+}
+
 pub fn apply(c: &Custom) {
+    BG.store(c.bg as u32, Relaxed);
+    let before = PICKED.swap(c.bg_pick as u32, Relaxed);
+    if before != u32::MAX && before != c.bg_pick as u32 {
+        PICK.store(true, Relaxed);
+    }
     let now = u32::from_le_bytes([c.rec_ghost, c.rec_xray, 0, 0]);
     let before = SEEN.swap(now, Relaxed);
     if before == u32::MAX {

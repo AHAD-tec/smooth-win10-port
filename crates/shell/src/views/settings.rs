@@ -190,6 +190,14 @@ fn rows(l: &mut List, p: Page) {
     match p {
         Page::Custom => {
             l.section("Ghost mode");
+            l.pick("Glass background", "What shows through the bar", picks!(cfg.custom.bg, custom.bg; "Purple" => 0u8, "My image" => 1u8, "Windows wallpaper" => 2u8));
+            l.pick("Your image", "", &[("Choose image", false, Rc::new(|c: &mut Config| { c.custom.bg = 1; c.custom.bg_pick = c.custom.bg_pick.wrapping_add(1); }) as Change)]);
+            for &i in Island::ALL {
+                let at = i as usize;
+                let now = cfg.custom.pads[at];
+                let size = |p: u8| Rc::new(move |c: &mut Config| c.custom.pads[at] = p) as Change;
+                l.pick(island_name(i), "Pill size", &[("Normal", now == 0, size(0)), ("Big", now == 10, size(10)), ("Bigger", now == 22, size(22)), ("Huge", now == 36, size(36))]);
+            }
             l.toggle("Ghost mode", "Front window turns click-through; press again to restore", cfg.custom.ghost, |c| c.custom.ghost ^= true);
             l.pick("Visibility", "Invisible to see behind it, Full to watch it", picks!(cfg.custom.ghost_opacity, custom.ghost_opacity; "Invisible" => 0u8, "40%" => 100u8, "75%" => 190u8, "Full" => 255u8));
             l.pick("Shortcut", &crate::extras::label(0), &[("Record new", false, Rc::new(|c: &mut Config| c.custom.rec_ghost = c.custom.rec_ghost.wrapping_add(1)) as Change)]);

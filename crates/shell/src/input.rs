@@ -582,7 +582,18 @@ impl App {
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        // Over an app icon: that app's volume.
+        let spot = place.and_then(|p| self.screens[n].surface(slot)?.page.spot(p));
+        if let Some(crate::state::Act::App(id)) = spot.map(|s| s.act.clone()) {
+            let w = self.windows_of(&id);
+            let exes: Vec<String> = self.st.wins.iter().filter(|x| w.contains(&x.hwnd)).map(|x| x.exe.clone()).collect();
+            let by = if delta > 0 { 0.05 } else { -0.05 };
+            if let Some(now) = exes.iter().find_map(|e| smooth_platform::audio::nudge(e, by)) {
+                self.say("Volume", &format!("{:.0}%", now * 100.0));
+            }
+            return;
+        }
         // Scroll on the bar (not the status island): switch windows.
         if matches!(slot, Slot::Bar(i) if i != Island::Status) {
             self.turned += delta;
