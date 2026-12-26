@@ -22,6 +22,9 @@ static HELD: AtomicBool = AtomicBool::new(false);
 static SOUND: AtomicU32 = AtomicU32::new(0);
 static VOLUME: AtomicU32 = AtomicU32::new(50);
 static DOWN: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
+static CLICKS: AtomicBool = AtomicBool::new(false);
+static CSOUND: AtomicU32 = AtomicU32::new(0);
+static CVOLUME: AtomicU32 = AtomicU32::new(50);
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
@@ -39,7 +42,13 @@ pub fn apply(c: &Custom) {
     // Let a new choice be heard at once.
     let changed = (SOUND.swap(s, Relaxed) != s) | (VOLUME.swap(v, Relaxed) != v);
     if changed && c.thock && TID.load(Relaxed) != 0 {
-        play();
+        play(s, v);
+    }
+    CLICKS.store(c.click, Relaxed);
+    let (k, l) = (c.click_sound.min(3) as u32, c.click_volume as u32);
+    let changed = (CSOUND.swap(k, Relaxed) != k) | (CVOLUME.swap(l, Relaxed) != l);
+    if changed && c.click && TID.load(Relaxed) != 0 {
+        play(k, l);
     }
     post(SETUP, 0, 0);
 }
@@ -87,10 +96,10 @@ fn wav(kind: u32, volume: u32) -> Vec<u8> {
     v
 }
 
-fn play() {
+fn play(kind: u32, volume: u32) {
     static ALL: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let all = ALL.get_or_init(|| (0..16).map(|i| wav(i / 4, (i % 4 + 1) * 25)).collect());
-    let at = SOUND.load(Relaxed) * 4 + (VOLUME.load(Relaxed) / 25).clamp(1, 4) - 1;
+    let at = kind * 4 + (volume / 25).clamp(1, 4) - 1;
     unsafe {
         let _ = PlaySoundW(PCWSTR(all[at as usize].as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
     }
@@ -107,7 +116,7 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             let fresh = !DOWN[(vk & 255) as usize].swap(down, Relaxed);
             // A held key sounds once.
             if down && fresh && THOCK.load(Relaxed) {
-                play();
+                play(SOUND.load(Relaxed), VOLUME.load(Relaxed));
             }
         }
         CallNextHookEx(None, code, w, l)
@@ -116,6 +125,9 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
+        if code >= 0 && matches!(w.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) && CLICKS.load(Relaxed) {
+            play(CSOUND.load(Relaxed), CVOLUME.load(Relaxed));
+        }
         if code >= 0 && w.0 as u32 == WM_LBUTTONDOWN && RIPPLE.load(Relaxed) {
             let p = (*(l.0 as *const MSLLHOOKSTRUCT)).pt;
             post(CLICK, p.x as usize, p.y as isize);

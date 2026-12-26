@@ -366,6 +366,7 @@ impl Config {
             toml::Value::Table(good).try_into().unwrap_or_default()
         }
         let mut c = Config {
+            custom: Custom::default(),
             custom: Default::default(),
             general: section(&t, "general"),
             look: section(&t, "look"),
@@ -463,9 +464,12 @@ pub struct Custom {
     pub ripple: bool,
     pub sound: u8,
     pub volume: u8,
+    pub click: bool,
+    pub click_sound: u8,
+    pub click_volume: u8,
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false, sound: 0, volume: 50 }
+        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50 }
     }
 }
