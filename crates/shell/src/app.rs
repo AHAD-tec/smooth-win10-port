@@ -1080,6 +1080,7 @@ impl App {
     }
     pub fn wallpaper(&self) {
         crate::extras::apply(&self.st.cfg.custom);
+        crate::extras::apply(&self.st.cfg.custom);
         let v = if self.st.cfg.look.glass != Glass::Solid { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
@@ -1820,6 +1821,9 @@ impl App {
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
         if was.custom.bg != now.custom.bg || was.custom.bg_pick != now.custom.bg_pick {
+            if was.custom.bg_pick != now.custom.bg_pick {
+                crate::extras::PICK.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
             self.wallpaper();
         }
         if was.look != now.look || was.general.language != now.general.language {

@@ -36,7 +36,7 @@ static PICKED: AtomicU32 = AtomicU32::new(u32::MAX);
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
-const SIZE_PX: i32 = 120;
+const SIZE_PX: i32 = 220;
 
 fn file() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("smooth-custom-keys.txt")
@@ -205,7 +205,7 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if code >= 0 && matches!(w.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) && CLICKS.load(Relaxed) {
             play(CSOUND.load(Relaxed), CVOLUME.load(Relaxed));
         }
-        if code >= 0 && w.0 as u32 == WM_LBUTTONDOWN && RIPPLE.load(Relaxed) {
+        if code >= 0 && matches!(w.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) && RIPPLE.load(Relaxed) {
             let p = (*(l.0 as *const MSLLHOOKSTRUCT)).pt;
             post(CLICK, p.x as usize, p.y as isize);
         }
@@ -260,21 +260,34 @@ unsafe fn busy() -> bool {
     }
 }
 
-/// One frame of the ripple: two soft rings that grow and fade.
-unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32) {
+/// A ring of water: the picture behind is bent where the wave is passing.
+unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32, snap: &[u32]) {
     unsafe {
-        let px = std::slice::from_raw_parts_mut(bits, (SIZE_PX * SIZE_PX) as usize);
-        let half = SIZE_PX as f32 / 2.0;
-        for (i, p) in px.iter_mut().enumerate() {
-            let d = ((i as i32 % SIZE_PX) as f32 - half).hypot((i as i32 / SIZE_PX) as f32 - half);
-            let ring = |r: f32| (1.0 - (d - r).abs() / 7.0).max(0.0);
-            let a = ((ring(t * 52.0) + 0.5 * ring(t * 30.0)).min(1.0) * (1.0 - t) * 170.0) as u32;
-            *p = a << 24 | (a * 7 / 10) << 16 | (a * 9 / 10) << 8 | a;
+        let n = SIZE_PX;
+        let out = std::slice::from_raw_parts_mut(bits, (n * n) as usize);
+        let half = n as f32 / 2.0;
+        for (i, o) in out.iter_mut().enumerate() {
+            let (x, y) = ((i as i32 % n) as f32 - half, (i as i32 / n) as f32 - half);
+            let d = (x * x + y * y).sqrt().max(1.0);
+            let off = d - t * (half - 24.0);
+            let env = (1.0 - off.abs() / 22.0).max(0.0) * (1.0 - t);
+            if env <= 0.0 {
+                *o = 0;
+                continue;
+            }
+            let wave = (off * 0.3).sin() * env * 16.0;
+            let sx = (half + x + x / d * wave).clamp(0.0, n as f32 - 1.0) as i32;
+            let sy = (half + y + y / d * wave).clamp(0.0, n as f32 - 1.0) as i32;
+            let p = snap[(sy * n + sx) as usize];
+            let alpha = (env * 5.0).min(1.0);
+            let shine = wave.max(0.0) * 5.0;
+            let c = |s: u32| ((((p >> s) & 255) as f32 + shine).min(255.0) * alpha) as u32;
+            *o = (alpha * 255.0) as u32 * 0x0100_0000 | c(16) << 16 | c(8) << 8 | c(0);
         }
-        let pos = POINT { x: at.x - SIZE_PX / 2, y: at.y - SIZE_PX / 2 };
-        let size = SIZE { cx: SIZE_PX, cy: SIZE_PX };
+        let size = SIZE { cx: n, cy: n };
+        let to = POINT { x: at.x - n / 2, y: at.y - n / 2 };
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-        let _ = UpdateLayeredWindow(win, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
+        let _ = UpdateLayeredWindow(win, None, Some(&to), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
     }
 }
 
@@ -294,6 +307,7 @@ pub fn start() {
         let Ok(bmp) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else { return };
         SelectObject(dc, bmp.into());
          let (mut ghost, mut peek): (Saved, Saved) = (None, None);
+        let mut snap: Vec<u32> = vec![];
         let (mut at, mut t, mut timer) = (POINT::default(), 0.0f32, 0usize);
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             match m.message {
@@ -313,6 +327,13 @@ pub fn start() {
                 CLICK if !busy() => {
                     at = POINT { x: m.wParam.0 as i32, y: m.lParam.0 as i32 };
                     t = 0.0;
+                    let _ = ShowWindow(win, SW_HIDE);
+                    let screen = GetDC(None);
+                    let _ = BitBlt(dc, 0, 0, SIZE_PX, SIZE_PX, Some(screen), at.x - SIZE_PX / 2, at.y - SIZE_PX / 2, SRCCOPY);
+                    ReleaseDC(None, screen);
+                    let _ = GdiFlush();
+                    snap = std::slice::from_raw_parts(bits.cast::<u32>(), (SIZE_PX * SIZE_PX) as usize).to_vec();
+                    frame(win, dc, bits.cast(), at, 0.01, &snap);
                     let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
                     if timer == 0 {
                         timer = SetTimer(None, 0, 16, None);
@@ -325,7 +346,7 @@ pub fn start() {
                         timer = 0;
                         let _ = ShowWindow(win, SW_HIDE);
                     } else {
-                        frame(win, dc, bits.cast(), at, t);
+                        frame(win, dc, bits.cast(), at, t, &snap);
                     }
                 }
                 _ => {
