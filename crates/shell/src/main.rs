@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod extras;
 mod acts;
 mod app;
 mod clips;
@@ -40,6 +41,7 @@ const HELP: &str = "smooth [option]
 const PATIENCE: Duration = Duration::from_secs(2);
 
 fn main() {
+    extras::start();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
