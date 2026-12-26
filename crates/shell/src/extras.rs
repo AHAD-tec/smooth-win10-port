@@ -10,9 +10,9 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-static GHOST: AtomicBool = AtomicBool::new(true);
+static GHOST: AtomicBool = AtomicBool::new(false);
 static ALPHA: AtomicU32 = AtomicU32::new(0);
-static XRAY: AtomicBool = AtomicBool::new(true);
+static XRAY: AtomicBool = AtomicBool::new(false);
 static THOCK: AtomicBool = AtomicBool::new(false);
 static RIPPLE: AtomicBool = AtomicBool::new(false);
 static TID: AtomicU32 = AtomicU32::new(0);
