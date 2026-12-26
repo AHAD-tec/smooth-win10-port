@@ -197,7 +197,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("X-ray peek", "Hold the key to make the front window invisible", cfg.custom.xray, |c| c.custom.xray ^= true);
             l.pick("Hold key", "", picks!(cfg.custom.xray_key, custom.xray_key; "Right Ctrl" => 0xA3u8, "Right Shift" => 0xA1u8, "Scroll Lock" => 0x91u8));
             l.section("Fun");
-            l.toggle("Keyboard thock", "A soft knock on every key press", cfg.custom.thock, |c| c.custom.thock ^= true);
+            l.toggle("Keyboard sounds", "A click on every key press", cfg.custom.thock, |c| c.custom.thock ^= true);
+            l.pick("Sound", "Plays a sample when changed", picks!(cfg.custom.sound, custom.sound; "Click" => 0u8, "Thock" => 1u8, "Typewriter" => 2u8, "Bubble" => 3u8));
+            l.pick("Volume", "", picks!(cfg.custom.volume, custom.volume; "25%" => 25u8, "50%" => 50u8, "75%" => 75u8, "100%" => 100u8));
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }
         Page::General => {

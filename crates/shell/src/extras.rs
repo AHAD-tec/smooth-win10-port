@@ -19,6 +19,9 @@ static THOCK: AtomicBool = AtomicBool::new(false);
 static RIPPLE: AtomicBool = AtomicBool::new(false);
 static TID: AtomicU32 = AtomicU32::new(0);
 static HELD: AtomicBool = AtomicBool::new(false);
+static SOUND: AtomicU32 = AtomicU32::new(0);
+static VOLUME: AtomicU32 = AtomicU32::new(50);
+static DOWN: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
@@ -32,6 +35,12 @@ pub fn apply(c: &Custom) {
     XKEY.store(c.xray_key as u32, Relaxed);
     THOCK.store(c.thock, Relaxed);
     RIPPLE.store(c.ripple, Relaxed);
+    let (s, v) = (c.sound.min(3) as u32, c.volume as u32);
+    // Let a new choice be heard at once.
+    let changed = (SOUND.swap(s, Relaxed) != s) | (VOLUME.swap(v, Relaxed) != v);
+    if changed && c.thock && TID.load(Relaxed) != 0 {
+        play();
+    }
     post(SETUP, 0, 0);
 }
 
@@ -44,25 +53,47 @@ fn post(m: u32, w: usize, l: isize) {
     }
 }
 
-fn wav() -> &'static [u8] {
-    static W: OnceLock<Vec<u8>> = OnceLock::new();
-    W.get_or_init(|| {
-        let n = 1100u32;
-        let mut v = b"RIFF".to_vec();
-        v.extend((36 + n * 2).to_le_bytes());
-        v.extend(b"WAVEfmt ");
-        for x in [16u32, 0x0001_0001, 22050, 44100, 0x0010_0002] {
-            v.extend(x.to_le_bytes());
-        }
-        v.extend(b"data");
-        v.extend((n * 2).to_le_bytes());
-        for i in 0..n {
-            let t = i as f32 / 22050.0;
-            let s = (t * 180.0 * std::f32::consts::TAU).sin() * (-t * 110.0).exp();
-            v.extend(((s * 14000.0) as i16).to_le_bytes());
-        }
-        v
-    })
+/// One key sound as a WAV file in memory. 0 click, 1 thock, 2 typewriter, 3 bubble.
+fn wav(kind: u32, volume: u32) -> Vec<u8> {
+    let n = 900u32;
+    let mut v = b"RIFF".to_vec();
+    v.extend((36 + n * 2).to_le_bytes());
+    v.extend(b"WAVEfmt ");
+    for x in [16u32, 0x0001_0001, 44100, 88200, 0x0010_0002] {
+        v.extend(x.to_le_bytes());
+    }
+    v.extend(b"data");
+    v.extend((n * 2).to_le_bytes());
+    let (mut seed, mut last) = (1u32, 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / 44100.0;
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        let noise = (seed >> 16) as f32 / 32768.0 - 1.0;
+        let hiss = (noise - last) * 0.5;
+        last = noise;
+        let tone = |f: f32| (t * f * std::f32::consts::TAU).sin();
+        let fade = |k: f32| (-t * k).exp();
+        // A second, smaller hit a few milliseconds later: the switch coming to rest.
+        let again = if t > 0.008 { (-(t - 0.008) * 900.0).exp() } else { 0.0 };
+        let s = match kind {
+            0 => hiss * (fade(900.0) + 0.6 * again) + 0.25 * tone(4200.0) * fade(700.0),
+            1 => 0.7 * tone(320.0) * fade(260.0) + hiss * fade(1200.0),
+            2 => hiss * fade(350.0) + 0.35 * tone(2100.0) * fade(300.0) + 0.5 * hiss * again,
+            _ => 0.8 * tone(600.0 + t * 30000.0) * fade(230.0),
+        };
+        let s = s.clamp(-1.0, 1.0) * volume as f32 / 100.0 * 30000.0;
+        v.extend((s as i16).to_le_bytes());
+    }
+    v
+}
+
+fn play() {
+    static ALL: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+    let all = ALL.get_or_init(|| (0..16).map(|i| wav(i / 4, (i % 4 + 1) * 25)).collect());
+    let at = SOUND.load(Relaxed) * 4 + (VOLUME.load(Relaxed) / 25).clamp(1, 4) - 1;
+    unsafe {
+        let _ = PlaySoundW(PCWSTR(all[at as usize].as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+    }
 }
 
 unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -73,8 +104,10 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             if vk == XKEY.load(Relaxed) && XRAY.load(Relaxed) && HELD.swap(down, Relaxed) != down {
                 post(PEEK, down as usize, 0);
             }
-            if down && THOCK.load(Relaxed) {
-                let _ = PlaySoundW(PCWSTR(wav().as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+            let fresh = !DOWN[(vk & 255) as usize].swap(down, Relaxed);
+            // A held key sounds once.
+            if down && fresh && THOCK.load(Relaxed) {
+                play();
             }
         }
         CallNextHookEx(None, code, w, l)

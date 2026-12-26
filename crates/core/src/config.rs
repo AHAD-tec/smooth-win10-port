@@ -460,9 +460,11 @@ pub struct Custom {
     pub xray_key: u8,
     pub thock: bool,
     pub ripple: bool,
+    pub sound: u8,
+    pub volume: u8,
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false }
+        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false, sound: 0, volume: 50 }
     }
 }
