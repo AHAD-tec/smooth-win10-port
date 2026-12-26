@@ -366,8 +366,7 @@ impl Config {
             toml::Value::Table(good).try_into().unwrap_or_default()
         }
         let mut c = Config {
-            custom: Custom::default(),
-            custom: Default::default(),
+            custom: section(&t, "custom"),
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
