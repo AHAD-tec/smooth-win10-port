@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod cat;
 mod extras;
 mod acts;
 mod app;
@@ -99,6 +100,7 @@ fn run(trial: bool) {
     }
     // Only the bar itself: the guard process must not run the features too.
     extras::start();
+    cat::start();
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };

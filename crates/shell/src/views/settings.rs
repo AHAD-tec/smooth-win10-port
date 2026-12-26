@@ -211,6 +211,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Mouse click sounds", "A sound on every mouse click", cfg.custom.click, |c| c.custom.click ^= true);
             l.pick("Click sound", "", picks!(cfg.custom.click_sound, custom.click_sound; "Click" => 0u8, "Thock" => 1u8, "Typewriter" => 2u8, "Bubble" => 3u8));
             l.pick("Click volume", "", picks!(cfg.custom.click_volume, custom.click_volume; "25%" => 25u8, "50%" => 50u8, "75%" => 75u8, "100%" => 100u8));
+            l.pick("Cat", "Click to pet, drag to move; hides in full screen", picks!(cfg.custom.cat, custom.cat; "Off" => 0u8, "Small" => 70u8, "Normal" => 100u8, "Big" => 150u8));
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }
         Page::General => {

@@ -79,6 +79,7 @@ pub fn picture() -> std::path::PathBuf {
 
 pub fn apply(c: &Custom) {
     BG.store(c.bg as u32, Relaxed);
+    crate::cat::SIZE.store(c.cat as u32, Relaxed);
     let before = PICKED.swap(c.bg_pick as u32, Relaxed);
     if before != u32::MAX && before != c.bg_pick as u32 {
         PICK.store(true, Relaxed);
