@@ -78,6 +78,8 @@ pub fn picture() -> std::path::PathBuf {
 }
 
 pub fn apply(c: &Custom) {
+    crate::cat::ON.store(c.cat, Relaxed);
+    crate::cat::SIZE.store(c.cat_size as u32, Relaxed);
     BG.store(c.bg as u32, Relaxed);
     crate::cat::SIZE.store(c.cat as u32, Relaxed);
     let before = PICKED.swap(c.bg_pick as u32, Relaxed);
@@ -305,6 +307,7 @@ unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32, snap: &[u
 }
 
 pub fn start() {
+    crate::cat::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
