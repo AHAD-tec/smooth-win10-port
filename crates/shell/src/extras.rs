@@ -12,9 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 static GHOST: AtomicBool = AtomicBool::new(true);
 static ALPHA: AtomicU32 = AtomicU32::new(0);
-static GKEY: AtomicU32 = AtomicU32::new('G' as u32);
 static XRAY: AtomicBool = AtomicBool::new(true);
-static XKEY: AtomicU32 = AtomicU32::new(0xA3);
 static THOCK: AtomicBool = AtomicBool::new(false);
 static RIPPLE: AtomicBool = AtomicBool::new(false);
 static TID: AtomicU32 = AtomicU32::new(0);
@@ -25,17 +23,57 @@ static DOWN: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
 static CLICKS: AtomicBool = AtomicBool::new(false);
 static CSOUND: AtomicU32 = AtomicU32::new(0);
 static CVOLUME: AtomicU32 = AtomicU32::new(50);
+/// Keys of each shortcut (ghost, X-ray), one byte per key in the order pressed.
+static KEYS: [AtomicU32; 2] = [AtomicU32::new(0x47_A4_A2), AtomicU32::new(0x58_A4)];
+/// Which shortcut is being recorded (1 or 2), and what is pressed so far.
+static REC: AtomicU32 = AtomicU32::new(0);
+static TAKEN: AtomicU32 = AtomicU32::new(0);
+static SEEN: AtomicU32 = AtomicU32::new(u32::MAX);
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
 const SIZE_PX: i32 = 120;
 
+fn file() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("smooth-custom-keys.txt")
+}
+
+/// The shortcut as text, for the settings page.
+pub fn label(i: usize) -> String {
+    let keys = KEYS[i].load(Relaxed).to_le_bytes();
+    let name = |vk: u8| unsafe {
+        let scan = MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC_EX);
+        let l = ((scan & 0xFF) << 16 | u32::from(scan >> 8 == 0xE0) << 24) as i32;
+        let mut b = [0u16; 32];
+        let n = GetKeyNameTextW(l, &mut b).max(0) as usize;
+        String::from_utf16_lossy(&b[..n])
+    };
+    keys.iter().filter(|k| **k != 0).map(|k| name(*k)).collect::<Vec<_>>().join(" + ")
+}
+
+/// Is `vk` the last key of this shortcut, with all the others held?
+fn hit(i: usize, vk: u32) -> bool {
+    let keys: Vec<u8> = KEYS[i].load(Relaxed).to_le_bytes().into_iter().filter(|k| *k != 0).collect();
+    keys.split_last().is_some_and(|(last, held)| *last as u32 == vk && held.iter().all(|k| DOWN[*k as usize].load(Relaxed)))
+}
+
 pub fn apply(c: &Custom) {
+    let now = u32::from_le_bytes([c.rec_ghost, c.rec_xray, 0, 0]);
+    let before = SEEN.swap(now, Relaxed);
+    if before == u32::MAX {
+        // First call: read the saved shortcuts.
+        if let Ok(t) = std::fs::read_to_string(file()) {
+            for (k, v) in KEYS.iter().zip(t.lines()) {
+                k.store(v.parse().unwrap_or(0), Relaxed);
+            }
+        }
+    } else if before != now {
+        TAKEN.store(0, Relaxed);
+        REC.store(if before as u8 != c.rec_ghost { 1 } else { 2 }, Relaxed);
+    }
     GHOST.store(c.ghost, Relaxed);
     ALPHA.store(c.ghost_opacity as u32, Relaxed);
-    GKEY.store(c.ghost_key as u32, Relaxed);
     XRAY.store(c.xray, Relaxed);
-    XKEY.store(c.xray_key as u32, Relaxed);
     THOCK.store(c.thock, Relaxed);
     RIPPLE.store(c.ripple, Relaxed);
     let (s, v) = (c.sound.min(3) as u32, c.volume as u32);
@@ -110,10 +148,36 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if code >= 0 {
             let vk = (*(l.0 as *const KBDLLHOOKSTRUCT)).vkCode;
             let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-            if vk == XKEY.load(Relaxed) && XRAY.load(Relaxed) && HELD.swap(down, Relaxed) != down {
-                post(PEEK, down as usize, 0);
-            }
             let fresh = !DOWN[(vk & 255) as usize].swap(down, Relaxed);
+            let rec = REC.load(Relaxed);
+            if rec != 0 {
+                let taken = TAKEN.load(Relaxed);
+                if down && vk == 0x1B {
+                    REC.store(0, Relaxed);
+                } else if down && fresh && taken >> 24 == 0 {
+                    let free = (0..4).find(|i| taken >> (i * 8) & 255 == 0).unwrap_or(3);
+                    TAKEN.store(taken | (vk & 255) << (free * 8), Relaxed);
+                } else if !down && taken != 0 {
+                    // The first release ends the recording.
+                    KEYS[rec as usize - 1].store(taken, Relaxed);
+                    REC.store(0, Relaxed);
+                    let _ = std::fs::write(file(), format!("{}\n{}", KEYS[0].load(Relaxed), KEYS[1].load(Relaxed)));
+                }
+                // Releases go through, so that no key stays stuck.
+                if down {
+                    return LRESULT(1);
+                }
+            } else {
+                if down && fresh && GHOST.load(Relaxed) && hit(0, vk) {
+                    post(WM_HOTKEY, 0, 0);
+                }
+                if down && fresh && XRAY.load(Relaxed) && hit(1, vk) && !HELD.swap(true, Relaxed) {
+                    post(PEEK, 1, 0);
+                }
+                if !down && KEYS[1].load(Relaxed).to_le_bytes().contains(&(vk as u8)) && HELD.swap(false, Relaxed) {
+                    post(PEEK, 0, 0);
+                }
+            }
             // A held key sounds once.
             if down && fresh && THOCK.load(Relaxed) {
                 play(SOUND.load(Relaxed), VOLUME.load(Relaxed));
@@ -216,21 +280,13 @@ pub fn start() {
         let mut bits = std::ptr::null_mut();
         let Ok(bmp) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else { return };
         SelectObject(dc, bmp.into());
-        let register = || {
-            let _ = UnregisterHotKey(None, 1);
-            if GHOST.load(Relaxed) {
-                let _ = RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, GKEY.load(Relaxed));
-            }
-        };
-        register();
-        let (mut ghost, mut peek): (Saved, Saved) = (None, None);
+         let (mut ghost, mut peek): (Saved, Saved) = (None, None);
         let (mut at, mut t, mut timer) = (POINT::default(), 0.0f32, 0usize);
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             match m.message {
                 WM_HOTKEY if ghost.is_some() => restore(&mut ghost),
                 WM_HOTKEY => ghost = fade(ALPHA.load(Relaxed) as u8, true),
                 SETUP => {
-                    register();
                     if !GHOST.load(Relaxed) {
                         restore(&mut ghost);
                     }

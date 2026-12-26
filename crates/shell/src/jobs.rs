@@ -452,8 +452,14 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
         let blurred = screens
             .into_iter()
             .map(|(id, x, y, w, h)| {
-                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
-                p.blur(9);
+                let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 4).max(1) as u32, (h / 4).max(1) as u32);
+                p.blur(3);
+                for c in p.bgra.chunks_exact_mut(4) {
+                    let l = (c[0] as f32 + c[1] as f32 + c[2] as f32) / 3.0;
+                    for v in &mut c[..3] {
+                        *v = ((l + (*v as f32 - l) * 1.5) * 1.15 + 22.0).clamp(0.0, 255.0) as u8;
+                    }
+                }
                 (id, p)
             })
             .collect();

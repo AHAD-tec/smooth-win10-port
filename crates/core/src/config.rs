@@ -456,9 +456,9 @@ mod tests {
 pub struct Custom {
     pub ghost: bool,
     pub ghost_opacity: u8,
-    pub ghost_key: char,
+    pub rec_ghost: u8,
+    pub rec_xray: u8,
     pub xray: bool,
-    pub xray_key: u8,
     pub thock: bool,
     pub ripple: bool,
     pub sound: u8,
@@ -469,6 +469,6 @@ pub struct Custom {
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, ghost_key: 'G', xray: true, xray_key: 0xA3, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50 }
+        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50 }
     }
 }

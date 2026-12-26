@@ -189,13 +189,13 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::Custom => {
-            l.section("Ghost mode (Ctrl + Alt + key)");
+            l.section("Ghost mode");
             l.toggle("Ghost mode", "Front window turns click-through; press again to restore", cfg.custom.ghost, |c| c.custom.ghost ^= true);
             l.pick("Visibility", "Invisible to see behind it, Full to watch it", picks!(cfg.custom.ghost_opacity, custom.ghost_opacity; "Invisible" => 0u8, "40%" => 100u8, "75%" => 190u8, "Full" => 255u8));
-            l.pick("Key", "", picks!(cfg.custom.ghost_key, custom.ghost_key; "G" => 'G', "H" => 'H', "Q" => 'Q'));
+            l.pick("Shortcut", &crate::extras::label(0), &[("Record new", false, Rc::new(|c: &mut Config| c.custom.rec_ghost = c.custom.rec_ghost.wrapping_add(1)) as Change)]);
             l.section("X-ray peek");
             l.toggle("X-ray peek", "Hold the key to make the front window invisible", cfg.custom.xray, |c| c.custom.xray ^= true);
-            l.pick("Hold key", "", picks!(cfg.custom.xray_key, custom.xray_key; "Right Ctrl" => 0xA3u8, "Right Shift" => 0xA1u8, "Scroll Lock" => 0x91u8));
+            l.pick("Shortcut (hold)", &crate::extras::label(1), &[("Record new", false, Rc::new(|c: &mut Config| c.custom.rec_xray = c.custom.rec_xray.wrapping_add(1)) as Change)]);
             l.section("Fun");
             l.toggle("Keyboard sounds", "A click on every key press", cfg.custom.thock, |c| c.custom.thock ^= true);
             l.pick("Sound", "Plays a sample when changed", picks!(cfg.custom.sound, custom.sound; "Click" => 0u8, "Thock" => 1u8, "Typewriter" => 2u8, "Bubble" => 3u8));
