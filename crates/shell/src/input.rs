@@ -595,9 +595,9 @@ impl App {
                     let at = w.iter().position(|h| *h == self.st.active).unwrap_or(0) as i32;
                     let next = w[(at - steps).rem_euclid(w.len() as i32) as usize];
                     if self.st.wins.iter().any(|w| w.hwnd == next && w.minimized) {
-                        os::wins::restore(next);
+                        wins::restore(next);
                     }
-                    os::wins::front(next);
+                    wins::front(next);
                 }
             }
             return;

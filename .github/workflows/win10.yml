@@ -1,12 +1,29 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   exe:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release
+      - name: build
+        shell: bash
+        run: |
+          set -o pipefail
+          rustup update stable --no-self-update && rustup default stable
+          cargo build --release -p smooth-shell 2>&1 | tee build.log
       - uses: actions/upload-artifact@v4
         with:
           name: smooth-win10
-          path: target/release/*.exe
+          path: target/release/smooth.exe
+      - name: report
+        if: always()
+        shell: bash
+        run: |
+          mkdir r && { echo "commit $GITHUB_SHA ${{ job.status }}"; grep -v Compiling build.log | tail -150; } > r/log.txt
+          cd r && git init -q && git add . && git -c user.name=ci -c user.email=ci@ci commit -qm log
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/build-log
