@@ -212,6 +212,9 @@ fn rows(l: &mut List, p: Page) {
             l.pick("Click sound", "", picks!(cfg.custom.click_sound, custom.click_sound; "Click" => 0u8, "Thock" => 1u8, "Typewriter" => 2u8, "Bubble" => 3u8));
             l.pick("Click volume", "", picks!(cfg.custom.click_volume, custom.click_volume; "25%" => 25u8, "50%" => 50u8, "75%" => 75u8, "100%" => 100u8));
             l.pick("Cat", "Click to pet, drag to move; hides in full screen", picks!(cfg.custom.cat, custom.cat; "Off" => 0u8, "Small" => 70u8, "Normal" => 100u8, "Big" => 150u8));
+            l.toggle("Black hole", "Drop files in to bin them; drag to move it", cfg.custom.hole, |c| c.custom.hole ^= true);
+            l.toggle("Window bubbles", "Ctrl + Alt + B; wheel resizes, click restores", cfg.custom.bubble, |c| c.custom.bubble ^= true);
+            l.toggle("Typing combo", "Fast typing sets things on fire", cfg.custom.combo, |c| c.custom.combo ^= true);
             l.toggle("Lightning zap", "Ctrl + Alt + Z strikes a frozen app dead", cfg.custom.zap, |c| c.custom.zap ^= true);
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }

@@ -79,6 +79,9 @@ pub fn picture() -> std::path::PathBuf {
 
 pub fn apply(c: &Custom) {
     crate::zap::ON.store(c.zap, Relaxed);
+    crate::fx::HOLE.store(c.hole, Relaxed);
+    crate::fx::COMBO.store(c.combo, Relaxed);
+    crate::fx::BUBBLE.store(c.bubble, Relaxed);
     BG.store(c.bg as u32, Relaxed);
     crate::cat::SIZE.store(c.cat as u32, Relaxed);
     let before = PICKED.swap(c.bg_pick as u32, Relaxed);
@@ -205,6 +208,9 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     post(PEEK, 0, 0);
                 }
             }
+            if down && fresh {
+                crate::fx::TYPED.fetch_add(1, Relaxed);
+            }
             // A held key sounds once.
             if down && fresh && THOCK.load(Relaxed) {
                 play(SOUND.load(Relaxed), VOLUME.load(Relaxed));
@@ -307,6 +313,7 @@ unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32, snap: &[u
 
 pub fn start() {
     crate::zap::start();
+    crate::fx::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);

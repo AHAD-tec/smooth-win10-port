@@ -471,9 +471,12 @@ pub struct Custom {
     pub bg_pick: u8,
     pub pads: [u8; 11],
     pub zap: bool,
+    pub hole: bool,
+    pub combo: bool,
+    pub bubble: bool,
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true }
+        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true, hole: true, combo: true, bubble: true }
     }
 }
