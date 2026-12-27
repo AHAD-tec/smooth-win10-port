@@ -3,6 +3,7 @@ mod cat;
 mod extras;
 mod zap;
 mod fx;
+mod play;
 mod acts;
 mod app;
 mod clips;

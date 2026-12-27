@@ -79,6 +79,10 @@ pub fn picture() -> std::path::PathBuf {
 
 pub fn apply(c: &Custom) {
     crate::zap::ON.store(c.zap, Relaxed);
+    crate::play::PORTAL.store(c.portal, Relaxed);
+    crate::play::COLOR.store(c.portal_color as u32, Relaxed);
+    crate::play::SMASH.store(c.smash, Relaxed);
+    crate::play::WHEEL.store(c.wheel, Relaxed);
     crate::fx::HOLE.store(c.hole, Relaxed);
     crate::fx::COMBO.store(c.combo, Relaxed);
     crate::fx::BUBBLE.store(c.bubble, Relaxed);
@@ -314,6 +318,7 @@ unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32, snap: &[u
 pub fn start() {
     crate::zap::start();
     crate::fx::start();
+    crate::play::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);

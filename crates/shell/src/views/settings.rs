@@ -215,6 +215,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Black hole", "Drop files in to bin them; drag to move it", cfg.custom.hole, |c| c.custom.hole ^= true);
             l.toggle("Window bubbles", "Ctrl + Alt + B; wheel resizes, click restores", cfg.custom.bubble, |c| c.custom.bubble ^= true);
             l.toggle("Typing combo", "Fast typing sets things on fire", cfg.custom.combo, |c| c.custom.combo ^= true);
+            l.toggle("Portals", "Ctrl + Alt + click: drop files in, then click elsewhere to paste", cfg.custom.portal, |c| c.custom.portal ^= true);
+            l.pick("Portal colour", "", picks!(cfg.custom.portal_color, custom.portal_color; "Violet" => 0u8, "Blue" => 1u8, "Orange" => 2u8, "Green" => 3u8));
+            l.toggle("Screen destroyer", "Ctrl + Alt + D: click to smash, right-click to heal", cfg.custom.smash, |c| c.custom.smash ^= true);
+            l.toggle("App wheel", "Replaces Alt + Tab", cfg.custom.wheel, |c| c.custom.wheel ^= true);
             l.toggle("Lightning zap", "Ctrl + Alt + Z strikes a frozen app dead", cfg.custom.zap, |c| c.custom.zap ^= true);
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }
