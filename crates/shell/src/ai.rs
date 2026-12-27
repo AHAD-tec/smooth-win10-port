@@ -75,6 +75,55 @@ unsafe fn selection() -> String {
     }
 }
 
+static NEXT: Mutex<String> = Mutex::new(String::new());
+
+fn open(url: &str) {
+    let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
+}
+
+fn rupees(chosen: String) {
+    std::thread::spawn(move || {
+        let number: String = chosen.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+        let rate = curl("url = \"https://open.er-api.com/v6/latest/USD\"\n".into()).and_then(|v| v["rates"]["PKR"].as_f64());
+        let text = match (number.parse::<f64>(), rate) {
+            (Ok(n), Some(r)) => format!("${n} = Rs {:.0}  (1 USD = Rs {r:.2})", n * r),
+            _ => "Select an amount in dollars first, with the internet on.".to_string(),
+        };
+        unsafe {
+            MessageBoxW(None, PCWSTR(wide(&text).as_ptr()), w!("Dollars to rupees"), MB_OK | MB_TOPMOST);
+        }
+    });
+}
+
+/// Box any part of the screen (a video too); the model reads and translates it.
+fn read_screen() {
+    std::thread::spawn(|| {
+        let shot = file("smooth-ai-shot.jpg");
+        let script = format!("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; [Windows.Forms.Clipboard]::Clear(); (New-Object -ComObject WScript.Shell) | Out-Null; Start-Process 'ms-screenclip:'; foreach($i in 1..60) {{ Start-Sleep -Milliseconds 500; $p = [Windows.Forms.Clipboard]::GetImage(); if ($p) {{ $p.Save('{}', [Drawing.Imaging.ImageFormat]::Jpeg); exit 0 }} }}; exit 1", shot.to_string_lossy());
+        let ok = std::process::Command::new("powershell.exe").args(["-NoProfile", "-STA", "-Command", &script]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success());
+        if ok {
+            *ATTACH.lock().unwrap() = Some(shot.to_string_lossy().into_owned());
+            *NEXT.lock().unwrap() = "Write out the text in this picture, then translate it into English.".to_string();
+            post(WM_APP + 4);
+        }
+    });
+}
+
+unsafe fn menu(owner: HWND) -> i32 {
+    unsafe {
+        let Ok(m) = CreatePopupMenu() else { return 0 };
+        for (id, label) in [w!("Translate"), w!("Search the web"), w!("Dollars to PKR"), w!("Read text on screen or video")].into_iter().enumerate() {
+            let _ = AppendMenuW(m, MF_STRING, id + 1, label);
+        }
+        let mut at = POINT::default();
+        let _ = GetCursorPos(&mut at);
+        let _ = SetForegroundWindow(owner);
+        let pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, None, owner, None).0;
+        let _ = DestroyMenu(m);
+        pick
+    }
+}
+
 const API: &str = "https://integrate.api.nvidia.com/v1";
 
 fn file(name: &str) -> std::path::PathBuf {
@@ -219,6 +268,11 @@ pub fn start() {
                 post(WM_APP + 3);
                 continue;
             }
+            if m.message == WM_APP + 4 {
+                pending = std::mem::take(&mut *NEXT.lock().unwrap());
+                let _ = PostThreadMessageW(TID.load(Relaxed), WM_HOTKEY, WPARAM(13), LPARAM(0));
+                continue;
+            }
             if m.message == WM_APP + 3 {
                 // The plus turns into a tick once a file is attached.
                 set(plus, "\u{2713}");
@@ -235,9 +289,18 @@ pub fn start() {
             }
             if m.message == WM_HOTKEY && m.wParam.0 == 14 && ON.load(Relaxed) {
                 let chosen = selection();
-                if !chosen.is_empty() {
-                    pending = format!("Translate into English, and reply with the translation only:\n{chosen}");
-                    let _ = PostThreadMessageW(TID.load(Relaxed), WM_HOTKEY, WPARAM(13), LPARAM(0));
+                match menu(bar) {
+                    1 if !chosen.is_empty() => {
+                        pending = format!("Translate into English, and reply with the translation only:\n{chosen}");
+                        let _ = PostThreadMessageW(TID.load(Relaxed), WM_HOTKEY, WPARAM(13), LPARAM(0));
+                    }
+                    2 if !chosen.is_empty() => {
+                        let q: String = chosen.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+                        open(&format!("https://www.google.com/search?q={q}"));
+                    }
+                    3 => rupees(chosen),
+                    4 => read_screen(),
+                    _ => {}
                 }
                 continue;
             }

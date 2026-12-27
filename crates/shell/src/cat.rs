@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub static SIZE: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone, Copy, PartialEq)]
-enum Do { Sit, Walk, Sleep, Lick, Stretch, Yarn, Loaf, Watch, Hunt }
+enum Do { Sit, Walk, Sleep, Lick, Stretch, Yarn, Loaf, Watch, Hunt, Knock, Zoom, Eat, Bed }
 
 struct Cat {
     dc: HDC, bits: *mut u32, w: i32, h: i32, k: f32, flip: bool,
@@ -150,6 +150,25 @@ impl Cat {
                 self.line((hx + s * 16.0, hy + 11.0 + i * 2.0), (hx + s * 48.0, hy + 9.0 + i * 8.0 + (t * 2.0).sin()), 0.45, LINE);
             }
         }
+        if d == Do::Knock {
+            // A desktop crime: he paws an icon off its perch, then stares.
+            let f = (t * 0.45).fract();
+            let paw = if f < 0.45 { (t * 9.0).sin().abs() * 10.0 } else { 0.0 };
+            let (ix, iy) = if f < 0.45 { (178.0, 116.0) } else { (178.0 + (f - 0.45) * 30.0, 116.0 + (f - 0.45) * 100.0) };
+            self.oval(ix - 5.0, iy - 9.0, 6.0, 4.0, 0xF0A830, 0.0);
+            self.oval(ix, iy, 12.0, 9.0, 0xFFD060, 0.0);
+            self.oval(152.0 + paw, 122.0, 10.0, 7.0, FUR, 0.05);
+        }
+        if d == Do::Eat {
+            self.oval(166.0, 156.0, 24.0, 9.0, 0x4C8CE0, 0.0);
+            for i in 0..5 {
+                self.oval(154.0 + i as f32 * 6.0, 150.0 - (i % 2) as f32 * 3.0 + (t * 12.0).sin(), 4.0, 3.0, 0x9A5A2C, 0.0);
+            }
+        }
+        if d == Do::Bed {
+            self.oval(100.0, 163.0, 86.0, 10.0, 0x8A5AC8, 0.04);
+            self.oval(100.0, 159.0, 70.0, 5.0, 0xB48AE8, 0.0);
+        }
         if d == Do::Yarn {
             let (bx, by) = (164.0 + (t * 4.0).sin() * 12.0, 152.0);
             self.oval(bx, by, 12.0, 12.0, 0xD9457A, 0.0);
@@ -184,10 +203,10 @@ impl Cat {
         } else if self.typing > 4.0 {
             if r < 0.5 { Do::Loaf } else { Do::Sit }
         } else {
-            [Do::Sit, Do::Walk, Do::Walk, Do::Lick, Do::Stretch, Do::Yarn, Do::Loaf][(r * 6.99) as usize]
+            [Do::Sit, Do::Walk, Do::Walk, Do::Lick, Do::Stretch, Do::Yarn, Do::Loaf, Do::Knock, Do::Zoom][(r * 8.99) as usize]
         };
         self.left = if self.doing == Do::Stretch { 2.0 } else { 3.0 + self.rand() * 7.0 };
-        if self.doing == Do::Walk {
+        if matches!(self.doing, Do::Walk | Do::Zoom) {
             self.flip = self.rand() < 0.5;
         }
         self.wag = 1.0 + self.rand() * 4.0;
@@ -258,7 +277,7 @@ fn tick(win: HWND) {
         if c.doing == Do::Hunt {
             c.flip = (mouse.x as f32) < c.x + w as f32 / 2.0;
         }
-        let pace = match c.doing { Do::Walk => 1.6, Do::Hunt => 3.5, _ => 0.0 };
+        let pace = match c.doing { Do::Walk => 1.6, Do::Hunt => 3.5, Do::Zoom => 9.0, _ => 0.0 };
         c.x += if c.flip { -pace } else { pace };
         if c.x < 0.0 || c.x > (sw - w) as f32 {
             c.x = c.x.clamp(0.0, (sw - w) as f32);
@@ -295,6 +314,17 @@ unsafe extern "system" fn proc(win: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
                     }
                 });
             }
+            // Right-click: yarn, then food, then his bed.
+            WM_NCRBUTTONDOWN => CAT.with_borrow_mut(|c| {
+                static TOY: AtomicU32 = AtomicU32::new(0);
+                if let Some(c) = c {
+                    (c.doing, c.left) = match TOY.fetch_add(1, Relaxed) % 3 {
+                        0 => (Do::Yarn, 8.0),
+                        1 => (Do::Eat, 8.0),
+                        _ => (Do::Bed, 30.0),
+                    };
+                }
+            }),
             WM_TIMER => tick(win),
             _ => {}
         }

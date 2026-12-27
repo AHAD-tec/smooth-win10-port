@@ -158,12 +158,31 @@ pub fn start() {
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             match m.message {
                 WM_LBUTTONDOWN if m.hwnd == button => {
+                    let mut from = POINT::default();
+                    let _ = GetCursorPos(&mut from);
+                    let mut moved = false;
+                    let mut r = RECT::default();
+                    let _ = GetWindowRect(button, &mut r);
+                    while GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 {
+                        let mut c = POINT::default();
+                        let _ = GetCursorPos(&mut c);
+                        moved |= (c.x - from.x).abs() + (c.y - from.y).abs() > 6;
+                        if moved {
+                            let _ = SetWindowPos(button, None, r.left + c.x - from.x, r.top + c.y - from.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                    }
+                    if moved {
+                        continue;
+                    }
                     if IsWindowVisible(shelf).as_bool() {
                         let _ = ShowWindow(shelf, SW_HIDE);
                     } else {
                         items = newest(&folder).into_iter().take(8).map(|f| f.1).collect();
                         close = 0;
-                        list(shelf, &items, 8, sh - 90);
+                        let mut at = RECT::default();
+                        let _ = GetWindowRect(button, &mut at);
+                        list(shelf, &items, at.left, at.top - 4);
                     }
                 }
                 // Drop a folder on the button to pin it.
