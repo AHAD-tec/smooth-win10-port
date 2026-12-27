@@ -223,6 +223,9 @@ fn rows(l: &mut List, p: Page) {
             l.pick("Season", "Changes the Purple backdrop and what drifts over the bar", picks!(cfg.custom.season, custom.season; "Auto" => 0u8, "Winter" => 1u8, "Spring" => 2u8, "Summer" => 3u8, "Autumn" => 4u8, "Off" => 5u8));
             l.toggle("Ask AI bar", "Prompt box on the taskbar; Ctrl + Alt + T translates selected text", cfg.custom.ai_bar, |c| c.custom.ai_bar ^= true);
             l.toggle("Boot intro", "Anime impact when the bar starts", cfg.custom.intro, |c| c.custom.intro ^= true);
+            l.toggle("Undo close", "Ctrl + Alt + U reopens the last closed app or folder", cfg.custom.undo, |c| c.custom.undo ^= true);
+            l.toggle("UFO visits", "Every few minutes, or Ctrl + Alt + Y", cfg.custom.ufo, |c| c.custom.ufo ^= true);
+            l.toggle("Bonsai", "Grows while your PC is on; drag it anywhere", cfg.custom.bonsai, |c| c.custom.bonsai ^= true);
             l.toggle("Lightning zap", "Ctrl + Alt + Z strikes a frozen app dead", cfg.custom.zap, |c| c.custom.zap ^= true);
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }
