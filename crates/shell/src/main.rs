@@ -4,6 +4,8 @@ mod extras;
 mod zap;
 mod fx;
 mod play;
+mod ai;
+mod season;
 mod acts;
 mod app;
 mod clips;

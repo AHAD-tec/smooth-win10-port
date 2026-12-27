@@ -1820,7 +1820,7 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.custom.bg != now.custom.bg || was.custom.bg_pick != now.custom.bg_pick {
+        if was.custom.season != now.custom.season || was.custom.bg != now.custom.bg || was.custom.bg_pick != now.custom.bg_pick {
             if was.custom.bg_pick != now.custom.bg_pick {
                 crate::extras::PICK.store(true, std::sync::atomic::Ordering::SeqCst);
             }

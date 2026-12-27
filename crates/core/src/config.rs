@@ -478,9 +478,11 @@ pub struct Custom {
     pub portal_color: u8,
     pub smash: bool,
     pub wheel: bool,
+    pub ai: bool,
+    pub season: u8,
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true, hole: true, combo: true, bubble: true, portal: true, portal_color: 0, smash: true, wheel: true }
+        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true, hole: true, combo: true, bubble: true, portal: true, portal_color: 0, smash: true, wheel: true, ai: true, season: 0 }
     }
 }

@@ -39,10 +39,11 @@ pub fn bg_file() -> std::path::PathBuf {
 /// The default backdrop: violet and pink above, deep blue below.
 pub fn purple(bgra: &mut [u8], w: usize) {
     let h = (bgra.len() / 4 / w).max(1);
+    let k = crate::season::colours();
     for (i, p) in bgra.chunks_exact_mut(4).enumerate() {
         let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
-        let mix = |a: f32, b: f32, c: f32, d: f32| ((a + (b - a) * x) * (1.0 - y) + (c + (d - c) * x) * y) as u8;
-        p.copy_from_slice(&[mix(192.0, 125.0, 120.0, 135.0), mix(57.0, 70.0, 45.0, 50.0), mix(80.0, 190.0, 40.0, 115.0), 255]);
+        let mix = |c: usize| ((k[0][c] + (k[1][c] - k[0][c]) * x) * (1.0 - y) + (k[2][c] + (k[3][c] - k[2][c]) * x) * y) as u8;
+        p.copy_from_slice(&[mix(2), mix(1), mix(0), 255]);
     }
 }
 const SETUP: u32 = WM_APP + 1;
@@ -79,6 +80,8 @@ pub fn picture() -> std::path::PathBuf {
 
 pub fn apply(c: &Custom) {
     crate::zap::ON.store(c.zap, Relaxed);
+    crate::ai::ON.store(c.ai, Relaxed);
+    crate::season::PICK.store(c.season as u32, Relaxed);
     crate::play::PORTAL.store(c.portal, Relaxed);
     crate::play::COLOR.store(c.portal_color as u32, Relaxed);
     crate::play::SMASH.store(c.smash, Relaxed);
@@ -319,6 +322,8 @@ pub fn start() {
     crate::zap::start();
     crate::fx::start();
     crate::play::start();
+    crate::ai::start();
+    crate::season::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
