@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{GetStockObject, DEFAULT_GUI_FONT};
+use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, GetStockObject, SetWindowRgn, DEFAULT_GUI_FONT};
+use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -13,6 +14,67 @@ pub static ON: AtomicBool = AtomicBool::new(false);
 static TID: AtomicU32 = AtomicU32::new(0);
 static ANSWER: Mutex<String> = Mutex::new(String::new());
 static MODELS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+pub static BAR: AtomicBool = AtomicBool::new(false);
+static ATTACH: Mutex<Option<String>> = Mutex::new(None);
+
+fn base64(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::new();
+    for c in data.chunks(3) {
+        let n = c.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
+
+/// The question, with the attached file in a form the model can read.
+fn content(question: String) -> serde_json::Value {
+    use serde_json::json;
+    let Some(path) = ATTACH.lock().unwrap().take() else { return json!(question) };
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif") {
+        let kind = if ext == "jpg" { "jpeg" } else { &ext };
+        let data = base64(&std::fs::read(&path).unwrap_or_default());
+        return json!([{ "type": "text", "text": question }, { "type": "image_url", "image_url": { "url": format!("data:image/{kind};base64,{data}") } }]);
+    }
+    // Documents go through markitdown, if it is installed; anything else is read as text.
+    let converted = std::process::Command::new("markitdown").arg(&path).creation_flags(0x0800_0000).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let text = converted.or_else(|| std::fs::read_to_string(&path).ok().filter(|t| !t.contains('\0')));
+    let text: String = text.map_or_else(|| "(This file could not be read as text.)".into(), |t| t.chars().take(60_000).collect());
+    json!(format!("{question}\n\nAttached file {path}:\n{text}"))
+}
+
+/// Copy what is selected and give it back as text.
+unsafe fn selection() -> String {
+    unsafe {
+        use windows::Win32::System::DataExchange::*;
+        use windows::Win32::System::Memory::*;
+        while GetAsyncKeyState(VK_CONTROL.0 as i32) < 0 || GetAsyncKeyState(VK_MENU.0 as i32) < 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let key = |vk: VIRTUAL_KEY, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } };
+        SendInput(&[key(VK_CONTROL, false), key(VK_C, false), key(VK_C, true), key(VK_CONTROL, true)], size_of::<INPUT>() as i32);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut out = String::new();
+        if OpenClipboard(None).is_ok() {
+            // 13 is CF_UNICODETEXT.
+            if let Ok(h) = GetClipboardData(13) {
+                let h = HGLOBAL(h.0);
+                let p = GlobalLock(h) as *const u16;
+                if !p.is_null() {
+                    let n = (0..20_000).take_while(|i| *p.add(*i) != 0).count();
+                    out = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+                    let _ = GlobalUnlock(h);
+                }
+            }
+            let _ = CloseClipboard();
+        }
+        out
+    }
+}
+
 const API: &str = "https://integrate.api.nvidia.com/v1";
 
 fn file(name: &str) -> std::path::PathBuf {
@@ -54,7 +116,7 @@ fn load_models() {
 
 fn ask(key: String, model: String, question: String) {
     std::thread::spawn(move || {
-        let body = serde_json::json!({ "model": model, "messages": [{ "role": "user", "content": question }], "max_tokens": 1500 });
+        let body = serde_json::json!({ "model": model, "messages": [{ "role": "user", "content": content(question) }], "max_tokens": 1500 });
         let path = file("smooth-ai-request.json");
         let _ = std::fs::write(&path, body.to_string());
         let data = path.to_string_lossy().replace('\\', "/");
@@ -100,9 +162,85 @@ pub fn start() {
     std::thread::spawn(|| unsafe {
         TID.store(GetCurrentThreadId(), Relaxed);
         let _ = RegisterHotKey(None, 13, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'A' as u32);
+        let _ = RegisterHotKey(None, 14, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'T' as u32);
+        // The prompt bar on the taskbar: a grip, an attach button and a box to type in.
+        let sh = GetSystemMetrics(SM_CYSCREEN);
+        let bar = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), None, WS_POPUP | WS_CLIPCHILDREN, 8, sh - 46, 236, 34, None, None, None, None).unwrap_or_default();
+        let _ = SetWindowRgn(bar, Some(CreateRoundRectRgn(0, 0, 236, 34, 34, 34)), true);
+        let part = |class: PCWSTR, label: &str, style: u32, x: i32, y: i32, w_: i32, h: i32| {
+            let c = child(bar, class, label, style, y, h);
+            let _ = SetWindowPos(c, None, x, y, w_, h, SWP_NOZORDER);
+            c
+        };
+        // 0x100 makes a label clickable, 0x201 centres it.
+        let grip = part(w!("STATIC"), "AI", 0x301, 6, 6, 28, 22);
+        let plus = part(w!("STATIC"), "+", 0x301, 36, 6, 24, 22);
+        let quick = part(w!("EDIT"), "", 0x80, 64, 8, 158, 20);
+        let cue = wide("Ask anything...");
+        SendMessageW(quick, 0x1501, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize)));
+        DragAcceptFiles(bar, true);
+        DragAcceptFiles(quick, true);
+        SetTimer(None, 0, 400, None);
+        let mut pending = String::new();
         let (mut win, mut key, mut model, mut out, mut input) = (HWND::default(), HWND::default(), HWND::default(), HWND::default(), HWND::default());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            if m.message == WM_TIMER && m.hwnd.0.is_null() {
+                let show = ON.load(Relaxed) && BAR.load(Relaxed);
+                let front = GetForegroundWindow();
+                let mut r = RECT::default();
+                let _ = GetWindowRect(front, &mut r);
+                let mut name = [0u16; 16];
+                let n = GetClassNameW(front, &mut name) as usize;
+                let full = r.bottom - r.top >= sh && r.right - r.left >= GetSystemMetrics(SM_CXSCREEN) && !matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW");
+                let _ = ShowWindow(bar, if show && !full { SW_SHOWNOACTIVATE } else { SW_HIDE });
+                continue;
+            }
+            if m.message == WM_LBUTTONDOWN && m.hwnd == grip {
+                let _ = ReleaseCapture();
+                SendMessageW(bar, WM_NCLBUTTONDOWN, Some(WPARAM(2)), None);
+                continue;
+            }
+            if m.message == WM_LBUTTONDOWN && m.hwnd == plus {
+                std::thread::spawn(|| {
+                    if let Some(f) = crate::pick::file() {
+                        *ATTACH.lock().unwrap() = Some(f);
+                        post(WM_APP + 3);
+                    }
+                });
+                continue;
+            }
+            if m.message == WM_DROPFILES {
+                let drop = HDROP(m.wParam.0 as *mut _);
+                let mut b = [0u16; 1024];
+                let n = DragQueryFileW(drop, 0, Some(&mut b)) as usize;
+                DragFinish(drop);
+                *ATTACH.lock().unwrap() = Some(String::from_utf16_lossy(&b[..n]));
+                post(WM_APP + 3);
+                continue;
+            }
+            if m.message == WM_APP + 3 {
+                // The plus turns into a tick once a file is attached.
+                set(plus, "\u{2713}");
+                let _ = SetForegroundWindow(bar);
+                let _ = SetFocus(Some(quick));
+                continue;
+            }
+            if m.message == WM_KEYDOWN && m.hwnd == quick && m.wParam.0 == VK_RETURN.0 as usize {
+                pending = text(quick);
+                set(quick, "");
+                set(plus, "+");
+                let _ = PostThreadMessageW(TID.load(Relaxed), WM_HOTKEY, WPARAM(13), LPARAM(0));
+                continue;
+            }
+            if m.message == WM_HOTKEY && m.wParam.0 == 14 && ON.load(Relaxed) {
+                let chosen = selection();
+                if !chosen.is_empty() {
+                    pending = format!("Translate into English, and reply with the translation only:\n{chosen}");
+                    let _ = PostThreadMessageW(TID.load(Relaxed), WM_HOTKEY, WPARAM(13), LPARAM(0));
+                }
+                continue;
+            }
             if m.message == WM_HOTKEY && ON.load(Relaxed) {
                 if !IsWindow(Some(win)).as_bool() {
                     win = CreateWindowExW(WS_EX_TOPMOST, w!("STATIC"), w!("Ask AI"), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 200, 100, 536, 560, None, None, None, None).unwrap_or_default();
@@ -122,6 +260,10 @@ pub fn start() {
                 let _ = ShowWindow(win, SW_SHOW);
                 let _ = SetForegroundWindow(win);
                 let _ = SetFocus(Some(input));
+                if !pending.is_empty() {
+                    set(input, &std::mem::take(&mut pending));
+                    let _ = PostMessageW(Some(input), WM_KEYDOWN, WPARAM(VK_RETURN.0 as usize), LPARAM(0));
+                }
                 continue;
             }
             if m.message == WM_APP + 1 {

@@ -81,6 +81,8 @@ pub fn picture() -> std::path::PathBuf {
 pub fn apply(c: &Custom) {
     crate::zap::ON.store(c.zap, Relaxed);
     crate::ai::ON.store(c.ai, Relaxed);
+    crate::ai::BAR.store(c.ai_bar, Relaxed);
+    crate::intro::ON.store(c.intro, Relaxed);
     crate::season::PICK.store(c.season as u32, Relaxed);
     crate::play::PORTAL.store(c.portal, Relaxed);
     crate::play::COLOR.store(c.portal_color as u32, Relaxed);
@@ -323,6 +325,7 @@ pub fn start() {
     crate::fx::start();
     crate::play::start();
     crate::ai::start();
+    crate::intro::start();
     crate::season::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();

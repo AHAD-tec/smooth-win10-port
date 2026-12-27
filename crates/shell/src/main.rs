@@ -5,6 +5,7 @@ mod zap;
 mod fx;
 mod play;
 mod ai;
+mod intro;
 mod season;
 mod acts;
 mod app;
