@@ -12,7 +12,7 @@ pub static HOLE: AtomicBool = AtomicBool::new(false);
 pub static COMBO: AtomicBool = AtomicBool::new(false);
 pub static BUBBLE: AtomicBool = AtomicBool::new(false);
 pub static TYPED: AtomicU32 = AtomicU32::new(0);
-const N: i32 = 96;
+const N: i32 = 36;
 
 struct Bubble { win: HWND, src: HWND, thumb: isize, w: i32, h: i32 }
 
@@ -179,7 +179,12 @@ pub fn start() {
                             drag = None;
                         }
                     }
-                    if HOLE.load(Relaxed) {
+                    let docked = crate::dock::get(2);
+                    if let Some(d) = docked {
+                        at = POINT { x: (d.left + d.right - N) / 2, y: (d.top + d.bottom - N) / 2 };
+                        let _ = SetWindowPos(hole, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    }
+                    if docked.is_some() {
                         paint(px, t + gulp * 4.0, gulp);
                         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
                         let _ = UpdateLayeredWindow(hole, None, Some(&at), Some(&SIZE { cx: N, cy: N }), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);

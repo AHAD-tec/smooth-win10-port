@@ -181,6 +181,9 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Prompt => "Ask AI prompt",
+        Island::Files => "Files",
+        Island::Hole => "Black hole",
     }
 }
 
@@ -212,21 +215,22 @@ fn rows(l: &mut List, p: Page) {
             l.pick("Click sound", "", picks!(cfg.custom.click_sound, custom.click_sound; "Click" => 0u8, "Thock" => 1u8, "Typewriter" => 2u8, "Bubble" => 3u8));
             l.pick("Click volume", "", picks!(cfg.custom.click_volume, custom.click_volume; "25%" => 25u8, "50%" => 50u8, "75%" => 75u8, "100%" => 100u8));
             l.pick("Cat", "Click to pet, drag to move; hides in full screen", picks!(cfg.custom.cat, custom.cat; "Off" => 0u8, "Small" => 70u8, "Normal" => 100u8, "Big" => 150u8));
-            l.toggle("Black hole", "Drop files in to bin them; drag to move it", cfg.custom.hole, |c| c.custom.hole ^= true);
+            l.toggle("Black hole", "A pill on the bar", cfg.bar.order.contains(&Island::Hole), |c| if c.bar.order.contains(&Island::Hole) { c.bar.order.retain(|i| *i != Island::Hole) } else { c.bar.order.push(Island::Hole) });
             l.toggle("Window bubbles", "Ctrl + Alt + B; wheel resizes, click restores", cfg.custom.bubble, |c| c.custom.bubble ^= true);
             l.toggle("Typing combo", "Fast typing sets things on fire", cfg.custom.combo, |c| c.custom.combo ^= true);
             l.toggle("Portals", "Ctrl + Alt + click: drop files in, then click elsewhere to paste", cfg.custom.portal, |c| c.custom.portal ^= true);
+            l.pick("Portal keys (hold, then click)", &crate::extras::label(9), &[("Record new", false, Rc::new(|_: &mut Config| crate::extras::record(9)) as Change)]);
             l.pick("Portal colour", "", picks!(cfg.custom.portal_color, custom.portal_color; "Violet" => 0u8, "Blue" => 1u8, "Orange" => 2u8, "Green" => 3u8));
             l.toggle("Screen destroyer", "Ctrl + Alt + D: click to smash, right-click to heal", cfg.custom.smash, |c| c.custom.smash ^= true);
             l.toggle("App wheel", "Replaces Alt + Tab", cfg.custom.wheel, |c| c.custom.wheel ^= true);
             l.toggle("Ask AI", "Ctrl + Alt + A", cfg.custom.ai, |c| c.custom.ai ^= true);
             l.pick("Season", "Changes the Purple backdrop and what drifts over the bar", picks!(cfg.custom.season, custom.season; "Auto" => 0u8, "Winter" => 1u8, "Spring" => 2u8, "Summer" => 3u8, "Autumn" => 4u8, "Off" => 5u8));
-            l.toggle("Ask AI bar", "Prompt box on the taskbar; Ctrl + Alt + T translates selected text", cfg.custom.ai_bar, |c| c.custom.ai_bar ^= true);
+            l.toggle("Ask AI bar", "A pill on the bar", cfg.bar.order.contains(&Island::Prompt), |c| if c.bar.order.contains(&Island::Prompt) { c.bar.order.retain(|i| *i != Island::Prompt) } else { c.bar.order.push(Island::Prompt) });
             l.toggle("Boot intro", "Anime impact when the bar starts", cfg.custom.intro, |c| c.custom.intro ^= true);
             l.toggle("Undo close", "Ctrl + Alt + U reopens the last closed app or folder", cfg.custom.undo, |c| c.custom.undo ^= true);
             l.toggle("UFO visits", "Every few minutes, or Ctrl + Alt + Y", cfg.custom.ufo, |c| c.custom.ufo ^= true);
             l.toggle("Bonsai", "Grows while your PC is on; drag it anywhere", cfg.custom.bonsai, |c| c.custom.bonsai ^= true);
-            l.toggle("Folder fan", "Files button; drop a folder on it to pin it", cfg.custom.fan, |c| c.custom.fan ^= true);
+            l.toggle("Folder fan", "A pill on the bar", cfg.bar.order.contains(&Island::Files), |c| if c.bar.order.contains(&Island::Files) { c.bar.order.retain(|i| *i != Island::Files) } else { c.bar.order.push(Island::Files) });
             l.toggle("Download pop-out", "New downloads hop up, ready to drag", cfg.custom.popout, |c| c.custom.popout ^= true);
             l.toggle("Quick look", "Space previews the selected file in Explorer", cfg.custom.look, |c| c.custom.look ^= true);
             for (i, name) in ["Zap", "Bubble", "Destroyer", "Ask AI", "Select menu", "Undo close", "UFO"].into_iter().enumerate() {

@@ -51,6 +51,18 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
+        let hue = match crate::season::now() {
+            1 => Some(205.0),
+            2 => Some(330.0),
+            3 => Some(95.0),
+            4 => Some(28.0),
+            _ => None,
+        };
+        let col = hue.map_or(col, |h| {
+            let mut c = Color::from_hsl(h, 0.8, 0.72);
+            c.a = col.a;
+            c
+        });
         self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));
     }
 }
@@ -95,6 +107,7 @@ fn detail(st: &State, i: Island) -> String {
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
             what + &all.join(", ")
         }
+        Island::Prompt | Island::Files | Island::Hole => String::new(),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
@@ -104,6 +117,7 @@ fn detail(st: &State, i: Island) -> String {
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
+        Island::Prompt | Island::Files | Island::Hole => None,
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
@@ -240,6 +254,10 @@ fn island_inner(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
+        // Room for the windows that sit on these pills.
+        Island::Prompt => f.gap(232.0),
+        Island::Files => f.gap(52.0),
+        Island::Hole => f.gap(40.0),
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {

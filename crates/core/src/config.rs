@@ -95,11 +95,14 @@ pub enum Island {
     Github,
     ScreenTime,
     Wallpaper,
+    Prompt,
+    Files,
+    Hole,
 }
 
 impl Island {
     pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
+        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Prompt, Island::Files, Island::Hole];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -384,6 +387,15 @@ impl Config {
     pub fn repair(&mut self) {
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
+        // Once: put the new pills on the bar. After that they are yours to switch off.
+        if !self.custom.docked {
+            self.custom.docked = true;
+            for i in [Island::Prompt, Island::Files, Island::Hole] {
+                if seen.insert(i) {
+                    self.bar.order.push(i);
+                }
+            }
+        }
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
@@ -488,9 +500,10 @@ pub struct Custom {
     pub fan: bool,
     pub popout: bool,
     pub look: bool,
+    pub docked: bool,
 }
 impl Default for Custom {
     fn default() -> Self {
-        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true, hole: true, combo: true, bubble: true, portal: true, portal_color: 0, smash: true, wheel: true, ai: true, season: 0, ai_bar: true, intro: true, undo: true, ufo: true, bonsai: true, fan: true, popout: true, look: true }
+        Custom { ghost: true, ghost_opacity: 0, rec_ghost: 0, rec_xray: 0, xray: true, thock: false, ripple: false, sound: 0, volume: 50, click: false, click_sound: 0, click_volume: 50, cat: 100, bg: 0, bg_pick: 0, pads: [0; 11], zap: true, hole: true, combo: true, bubble: true, portal: true, portal_color: 0, smash: true, wheel: true, ai: true, season: 0, ai_bar: true, intro: true, undo: true, ufo: true, bonsai: true, fan: true, popout: true, look: true, docked: false }
     }
 }

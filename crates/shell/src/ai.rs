@@ -235,7 +235,20 @@ pub fn start() {
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             if m.message == WM_TIMER && m.hwnd.0.is_null() {
-                let show = ON.load(Relaxed) && BAR.load(Relaxed);
+                let spot = crate::dock::get(0);
+                let show = ON.load(Relaxed) && spot.is_some();
+                if let Some(d) = spot {
+                    let (w_, h) = (d.right - d.left, d.bottom - d.top);
+                    let _ = SetWindowPos(bar, Some(HWND_TOPMOST), d.left, d.top, w_, h, SWP_NOACTIVATE);
+                    let _ = SetWindowRgn(bar, Some(CreateRoundRectRgn(0, 0, w_, h, h, h)), true);
+                    let _ = SetWindowPos(grip, None, 6, (h - 22) / 2, 28, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+                    let _ = SetWindowPos(plus, None, 36, (h - 22) / 2, 24, 22, SWP_NOZORDER | SWP_NOACTIVATE);
+                    let _ = SetWindowPos(quick, None, 64, (h - 20) / 2, w_ - 76, 20, SWP_NOZORDER | SWP_NOACTIVATE);
+                    let emblem = ["AI", "\u{2744}", "\u{2740}", "\u{2600}", "\u{2767}", "AI"][crate::season::now() as usize % 6];
+                    if text(grip) != emblem {
+                        set(grip, emblem);
+                    }
+                }
                 let front = GetForegroundWindow();
                 let mut r = RECT::default();
                 let _ = GetWindowRect(front, &mut r);

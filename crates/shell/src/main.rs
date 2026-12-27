@@ -8,6 +8,7 @@ mod ai;
 mod intro;
 mod toys;
 mod files;
+mod dock;
 mod season;
 mod acts;
 mod app;

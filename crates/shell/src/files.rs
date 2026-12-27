@@ -153,7 +153,7 @@ pub fn start() {
         let mut seen = SystemTime::now();
         // Where a row was pressed, and seconds until the shelf closes by itself (0: stays).
         let (mut press, mut close): (Option<(usize, POINT)>, u32) = (None, 0);
-        SetTimer(None, 0, 1000, None);
+        SetTimer(None, 0, 500, None);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             match m.message {
@@ -267,7 +267,11 @@ pub fn start() {
                     SHOWING.store(true, Relaxed);
                 }
                 WM_TIMER => {
-                    let _ = ShowWindow(button, if FAN.load(Relaxed) { SW_SHOWNOACTIVATE } else { SW_HIDE });
+                    if let Some(d) = crate::dock::get(1) {
+                        let _ = SetWindowPos(button, Some(HWND_TOPMOST), d.left + 2, d.top + 2, d.right - d.left - 4, d.bottom - d.top - 4, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    } else {
+                        let _ = ShowWindow(button, SW_HIDE);
+                    }
                     if close > 0 {
                         close -= 1;
                         if close == 0 && press.is_none() {
@@ -278,7 +282,7 @@ pub fn start() {
                         if let Some((time, path)) = newest(&downloads).into_iter().next().filter(|f| f.0 > seen) {
                             seen = time;
                             items = vec![path];
-                            close = 8;
+                            close = 16;
                             list(shelf, &items, sw - 320, sh - 90);
                         }
                     }

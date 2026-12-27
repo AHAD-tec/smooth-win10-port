@@ -24,7 +24,7 @@ static CLICKS: AtomicBool = AtomicBool::new(false);
 static CSOUND: AtomicU32 = AtomicU32::new(0);
 static CVOLUME: AtomicU32 = AtomicU32::new(50);
 /// Keys of each shortcut (ghost, X-ray), one byte per key in the order pressed.
-static KEYS: [AtomicU32; 9] = { const fn k(v: u32) -> AtomicU32 { AtomicU32::new(v) } [k(0x47_A4_A2), k(0x58_A4), k(0x5A_A4_A2), k(0x42_A4_A2), k(0x44_A4_A2), k(0x41_A4_A2), k(0x54_A4_A2), k(0x55_A4_A2), k(0x59_A4_A2)] };
+static KEYS: [AtomicU32; 10] = { const fn k(v: u32) -> AtomicU32 { AtomicU32::new(v) } [k(0x47_A4_A2), k(0x58_A4), k(0x5A_A4_A2), k(0x42_A4_A2), k(0x44_A4_A2), k(0x41_A4_A2), k(0x54_A4_A2), k(0x55_A4_A2), k(0x59_A4_A2), k(0xA4_A2)] };
 /// Which shortcut is being recorded (1 or 2), and what is pressed so far.
 static REC: AtomicU32 = AtomicU32::new(0);
 static TAKEN: AtomicU32 = AtomicU32::new(0);
@@ -65,6 +65,12 @@ pub fn bind(id: usize) {
         LISTENERS[i].store(unsafe { windows::Win32::System::Threading::GetCurrentThreadId() }, Relaxed);
     }
 }
+/// Are all the keys of this shortcut down?
+pub fn held_down(i: usize) -> bool {
+    let keys = KEYS[i].load(Relaxed);
+    keys != 0 && keys.to_le_bytes().iter().all(|k| *k == 0 || DOWN[*k as usize].load(Relaxed))
+}
+
 pub fn record(i: usize) {
     TAKEN.store(0, Relaxed);
     REC.store(i as u32 + 1, Relaxed);

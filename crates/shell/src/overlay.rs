@@ -355,6 +355,18 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
+        if self.m.x == 0 && self.m.y == 0 {
+            use smooth_core::config::Island as I;
+            let at = |k: I| {
+                self.bar.iter().find(|b| b.0 == k).map(|b| {
+                    let r = b.1.rect;
+                    let s = self.scale;
+                    windows::Win32::Foundation::RECT { left: (r.x * s) as i32, top: (r.y * s) as i32, right: ((r.x + r.w) * s) as i32, bottom: ((r.y + r.h) * s) as i32 }
+                })
+            };
+            crate::dock::publish([at(I::Prompt), at(I::Files), at(I::Hole)]);
+        }
+
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
         }

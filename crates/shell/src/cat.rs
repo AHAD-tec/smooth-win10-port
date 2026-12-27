@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub static SIZE: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone, Copy, PartialEq)]
-enum Do { Sit, Walk, Sleep, Lick, Stretch, Yarn, Loaf, Watch, Hunt, Knock, Zoom, Eat, Bed }
+enum Do { Sit, Walk, Sleep, Lick, Stretch, Yarn, Loaf, Watch, Hunt, Knock, Zoom, Eat, Bed, Jump, Dance, Wave, Yawn, Sneeze, Butterfly, Spin, Shiver }
 
 struct Cat {
     dc: HDC, bits: *mut u32, w: i32, h: i32, k: f32, flip: bool,
@@ -150,6 +150,26 @@ impl Cat {
                 self.line((hx + s * 16.0, hy + 11.0 + i * 2.0), (hx + s * 48.0, hy + 9.0 + i * 8.0 + (t * 2.0).sin()), 0.45, LINE);
             }
         }
+        if d == Do::Wave {
+            self.oval(158.0 + (t * 8.0).sin() * 8.0, 92.0, 10.0, 12.0, FUR, 0.05);
+            self.oval(158.0 + (t * 8.0).sin() * 8.0, 94.0, 4.0, 5.0, PINK, 0.0);
+        }
+        if d == Do::Yawn || d == Do::Sneeze {
+            let open = (t * 2.5).sin().max(0.0);
+            self.oval(130.0, hy + 16.0, 3.0 + open * 6.0, 2.0 + open * 8.0, 0xC2506E, 0.0);
+            if d == Do::Sneeze && open > 0.8 {
+                for i in 0..7 {
+                    self.oval(160.0 + i as f32 * 5.0, hy + 6.0 + (i as f32 * 2.3).sin() * 14.0, 2.0, 2.0, 0xBFE4FF, 0.0);
+                }
+            }
+        }
+        if d == Do::Butterfly {
+            let (bx, by) = (150.0 + (t * 1.7).sin() * 34.0, 46.0 + (t * 2.9).sin() * 22.0);
+            let flap = 3.0 + (t * 18.0).sin().abs() * 6.0;
+            self.oval(bx - flap, by, flap, 7.0, 0xFFA040, 0.0);
+            self.oval(bx + flap, by, flap, 7.0, 0xFFA040, 0.0);
+            self.oval(bx, by, 1.5, 7.0, 0x302020, 0.0);
+        }
         if d == Do::Knock {
             // A desktop crime: he paws an icon off its perch, then stares.
             let f = (t * 0.45).fract();
@@ -203,7 +223,7 @@ impl Cat {
         } else if self.typing > 4.0 {
             if r < 0.5 { Do::Loaf } else { Do::Sit }
         } else {
-            [Do::Sit, Do::Walk, Do::Walk, Do::Lick, Do::Stretch, Do::Yarn, Do::Loaf, Do::Knock, Do::Zoom][(r * 8.99) as usize]
+            [Do::Sit, Do::Walk, Do::Walk, Do::Lick, Do::Stretch, Do::Yarn, Do::Loaf, Do::Knock, Do::Zoom, Do::Jump, Do::Dance, Do::Wave, Do::Yawn, Do::Sneeze, Do::Butterfly, Do::Spin, Do::Shiver][(r * 16.99) as usize]
         };
         self.left = if self.doing == Do::Stretch { 2.0 } else { 3.0 + self.rand() * 7.0 };
         if matches!(self.doing, Do::Walk | Do::Zoom) {
@@ -283,8 +303,17 @@ fn tick(win: HWND) {
             c.x = c.x.clamp(0.0, (sw - w) as f32);
             c.flip = !c.flip;
         }
+        if c.doing == Do::Spin && (c.t * 25.0) as i32 % 6 == 0 {
+            c.flip = !c.flip;
+        }
+        let (dx, dy) = match c.doing {
+            Do::Jump => (0.0, -(c.t * 6.0).sin().abs() * 46.0 * k),
+            Do::Dance => ((c.t * 7.0).sin() * 14.0 * k, -(c.t * 14.0).sin().abs() * 8.0 * k),
+            Do::Shiver => ((c.t * 70.0).sin() * 2.5, 0.0),
+            _ => (0.0, 0.0),
+        };
         c.draw();
-        let at = POINT { x: c.x as i32, y: c.y as i32 };
+        let at = POINT { x: (c.x + dx) as i32, y: (c.y + dy) as i32 };
         let size = SIZE { cx: w, cy: h };
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
         let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
@@ -302,7 +331,7 @@ unsafe extern "system" fn proc(win: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
                     (c.pet, c.doing, c.left) = (3.0, Do::Sit, 3.0);
                 }
             }),
-            WM_MOVE => {
+            WM_EXITSIZEMOVE => {
                 let mut r = RECT::default();
                 let _ = GetWindowRect(win, &mut r);
                 // Borrowed already when the move is our own.

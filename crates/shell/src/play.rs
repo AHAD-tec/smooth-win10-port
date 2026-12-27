@@ -33,7 +33,7 @@ unsafe fn held(k: VIRTUAL_KEY) -> bool {
 unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code >= 0 {
-            if w.0 as u32 == WM_LBUTTONDOWN && PORTAL.load(Relaxed) && held(VK_CONTROL) && held(VK_MENU) {
+            if w.0 as u32 == WM_LBUTTONDOWN && PORTAL.load(Relaxed) && crate::extras::held_down(9) {
                 let p = (*(l.0 as *const MSLLHOOKSTRUCT)).pt;
                 EATEN.store(true, Relaxed);
                 post(WM_APP + 1, p.x as usize, p.y as isize);
