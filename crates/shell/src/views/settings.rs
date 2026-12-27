@@ -226,6 +226,12 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Undo close", "Ctrl + Alt + U reopens the last closed app or folder", cfg.custom.undo, |c| c.custom.undo ^= true);
             l.toggle("UFO visits", "Every few minutes, or Ctrl + Alt + Y", cfg.custom.ufo, |c| c.custom.ufo ^= true);
             l.toggle("Bonsai", "Grows while your PC is on; drag it anywhere", cfg.custom.bonsai, |c| c.custom.bonsai ^= true);
+            l.toggle("Folder fan", "Files button; drop a folder on it to pin it", cfg.custom.fan, |c| c.custom.fan ^= true);
+            l.toggle("Download pop-out", "New downloads hop up, ready to drag", cfg.custom.popout, |c| c.custom.popout ^= true);
+            l.toggle("Quick look", "Space previews the selected file in Explorer", cfg.custom.look, |c| c.custom.look ^= true);
+            for (i, name) in ["Zap", "Bubble", "Destroyer", "Ask AI", "Translate", "Undo close", "UFO"].into_iter().enumerate() {
+                l.pick(name, &crate::extras::label(i + 2), &[("Record new", false, Rc::new(move |_: &mut Config| crate::extras::record(i + 2)) as Change)]);
+            }
             l.toggle("Lightning zap", "Ctrl + Alt + Z strikes a frozen app dead", cfg.custom.zap, |c| c.custom.zap ^= true);
             l.toggle("Click ripples", "Off while something is full screen", cfg.custom.ripple, |c| c.custom.ripple ^= true);
         }

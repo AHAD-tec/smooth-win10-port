@@ -180,7 +180,7 @@ pub fn start() {
         TID.store(GetCurrentThreadId(), Relaxed);
         let _mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0);
         let _keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keys), None, 0);
-        let _ = RegisterHotKey(None, 12, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'D' as u32);
+        crate::extras::bind(12);
         let gate = window(WS_EX_LAYERED);
         DragAcceptFiles(gate, true);
         let ring = window(WINDOW_EX_STYLE(0));

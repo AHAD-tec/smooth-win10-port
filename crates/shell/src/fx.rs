@@ -102,7 +102,7 @@ pub fn start() {
                 at = POINT { x: x.clamp(0, sw - N), y: y.clamp(0, sh - N) };
             }
         }
-        let _ = RegisterHotKey(None, 11, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B' as u32);
+        crate::extras::bind(11);
         SetTimer(None, 0, 33, None);
         let mut bubbles: Vec<Bubble> = vec![];
         // What is being dragged, where it was grabbed, and whether it has moved.

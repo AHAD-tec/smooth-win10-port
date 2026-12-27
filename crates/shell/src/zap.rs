@@ -63,7 +63,7 @@ pub fn start() {
         let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let Ok(win) = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None) else { return };
         let _ = SetLayeredWindowAttributes(win, COLORREF(0), 255, LWA_COLORKEY);
-        let _ = RegisterHotKey(None, 9, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Z' as u32);
+        crate::extras::bind(9);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             if m.message == WM_HOTKEY && ON.load(Relaxed) {

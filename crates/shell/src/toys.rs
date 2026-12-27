@@ -122,8 +122,8 @@ pub fn start() {
         let ship = make(ex | WS_EX_TRANSPARENT, 140, 190);
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let _ = SetWindowPos(tree, None, sw - 180, sh - 320, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        let _ = RegisterHotKey(None, 15, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'U' as u32);
-        let _ = RegisterHotKey(None, 16, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Y' as u32);
+        crate::extras::bind(15);
+        crate::extras::bind(16);
         SetTimer(None, 0, 40, None);
         let born = std::time::Instant::now();
         let mut open: Vec<(HWND, (bool, String))> = vec![];

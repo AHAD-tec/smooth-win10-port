@@ -7,6 +7,7 @@ mod play;
 mod ai;
 mod intro;
 mod toys;
+mod files;
 mod season;
 mod acts;
 mod app;

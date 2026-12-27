@@ -161,8 +161,8 @@ unsafe fn set(h: HWND, s: &str) {
 pub fn start() {
     std::thread::spawn(|| unsafe {
         TID.store(GetCurrentThreadId(), Relaxed);
-        let _ = RegisterHotKey(None, 13, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'A' as u32);
-        let _ = RegisterHotKey(None, 14, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'T' as u32);
+        crate::extras::bind(13);
+        crate::extras::bind(14);
         // The prompt bar on the taskbar: a grip, an attach button and a box to type in.
         let sh = GetSystemMetrics(SM_CYSCREEN);
         let bar = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), None, WS_POPUP | WS_CLIPCHILDREN, 8, sh - 46, 236, 34, None, None, None, None).unwrap_or_default();

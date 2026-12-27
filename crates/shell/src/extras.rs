@@ -24,7 +24,7 @@ static CLICKS: AtomicBool = AtomicBool::new(false);
 static CSOUND: AtomicU32 = AtomicU32::new(0);
 static CVOLUME: AtomicU32 = AtomicU32::new(50);
 /// Keys of each shortcut (ghost, X-ray), one byte per key in the order pressed.
-static KEYS: [AtomicU32; 2] = [AtomicU32::new(0x47_A4_A2), AtomicU32::new(0x58_A4)];
+static KEYS: [AtomicU32; 9] = { const fn k(v: u32) -> AtomicU32 { AtomicU32::new(v) } [k(0x47_A4_A2), k(0x58_A4), k(0x5A_A4_A2), k(0x42_A4_A2), k(0x44_A4_A2), k(0x41_A4_A2), k(0x54_A4_A2), k(0x55_A4_A2), k(0x59_A4_A2)] };
 /// Which shortcut is being recorded (1 or 2), and what is pressed so far.
 static REC: AtomicU32 = AtomicU32::new(0);
 static TAKEN: AtomicU32 = AtomicU32::new(0);
@@ -56,6 +56,19 @@ fn file() -> std::path::PathBuf {
 }
 
 /// The shortcut as text, for the settings page.
+/// The window-message ids of the shortcuts from the third one on, and who listens.
+const IDS: [usize; 7] = [9, 11, 12, 13, 14, 15, 16];
+static LISTENERS: [AtomicU32; 7] = [const { AtomicU32::new(0) }; 7];
+/// Called by a feature's thread instead of registering a fixed hotkey.
+pub fn bind(id: usize) {
+    if let Some(i) = IDS.iter().position(|x| *x == id) {
+        LISTENERS[i].store(unsafe { windows::Win32::System::Threading::GetCurrentThreadId() }, Relaxed);
+    }
+}
+pub fn record(i: usize) {
+    TAKEN.store(0, Relaxed);
+    REC.store(i as u32 + 1, Relaxed);
+}
 pub fn label(i: usize) -> String {
     let keys = KEYS[i].load(Relaxed).to_le_bytes();
     let name = |vk: u8| unsafe {
@@ -84,6 +97,9 @@ pub fn apply(c: &Custom) {
     crate::ai::BAR.store(c.ai_bar, Relaxed);
     crate::intro::ON.store(c.intro, Relaxed);
     crate::toys::UNDO.store(c.undo, Relaxed);
+    crate::files::FAN.store(c.fan, Relaxed);
+    crate::files::POP.store(c.popout, Relaxed);
+    crate::files::LOOK.store(c.look, Relaxed);
     crate::toys::UFO.store(c.ufo, Relaxed);
     crate::toys::BONSAI.store(c.bonsai, Relaxed);
     crate::season::PICK.store(c.season as u32, Relaxed);
@@ -203,13 +219,18 @@ unsafe extern "system" fn key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     // The first release ends the recording.
                     KEYS[rec as usize - 1].store(taken, Relaxed);
                     REC.store(0, Relaxed);
-                    let _ = std::fs::write(file(), format!("{}\n{}", KEYS[0].load(Relaxed), KEYS[1].load(Relaxed)));
+                    let _ = std::fs::write(file(), KEYS.iter().map(|k| k.load(Relaxed).to_string()).collect::<Vec<_>>().join("\n"));
                 }
                 // Releases go through, so that no key stays stuck.
                 if down {
                     return LRESULT(1);
                 }
             } else {
+                for i in 0..7 {
+                    if down && fresh && hit(i + 2, vk) {
+                        let _ = PostThreadMessageW(LISTENERS[i].load(Relaxed), WM_HOTKEY, WPARAM(IDS[i]), LPARAM(0));
+                    }
+                }
                 if down && fresh && GHOST.load(Relaxed) && hit(0, vk) {
                     post(WM_HOTKEY, 0, 0);
                 }
@@ -330,6 +351,7 @@ pub fn start() {
     crate::ai::start();
     crate::intro::start();
     crate::toys::start();
+    crate::files::start();
     crate::season::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
