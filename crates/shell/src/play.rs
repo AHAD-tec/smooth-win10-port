@@ -288,7 +288,7 @@ pub fn start() {
                             if IsIconic(*h).as_bool() {
                                 let _ = ShowWindow(*h, SW_RESTORE);
                             }
-                            SwitchToThisWindow(*h, true);
+                            smooth_platform::wins::front(h.0 as isize);
                         }
                     }
                     list.clear();
@@ -296,6 +296,7 @@ pub fn start() {
                 WM_TIMER => {
                     // Pointing at an icon on the wheel picks it.
                     if !list.is_empty() {
+                        wheel(ring, &list, sel);
                         let mut c = POINT::default();
                         let _ = GetCursorPos(&mut c);
                         if c != from {
