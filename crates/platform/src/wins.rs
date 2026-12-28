@@ -193,7 +193,10 @@ pub fn front(h: isize) {
     crate::util::earn_foreground();
     unsafe {
         // Bring its open dialog, if there is one.
-        let _ = SetForegroundWindow(GetLastActivePopup(hwnd(h)));
+        let to = GetLastActivePopup(hwnd(h));
+        if !SetForegroundWindow(to).as_bool() || GetForegroundWindow() != to {
+            SwitchToThisWindow(to, true);
+        }
     }
 }
 
