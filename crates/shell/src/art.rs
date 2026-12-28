@@ -230,3 +230,37 @@ pub unsafe fn darken(h: HWND) {
         OLD.store(old as usize, Relaxed);
     }
 }
+
+/// Windows 10's "show desktop" sliver in the bottom right corner.
+pub fn desktop_button() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    std::thread::spawn(|| unsafe {
+        let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        // 0x100 lets a STATIC window take clicks.
+        let Ok(win) = CreateWindowExW(ex, windows::core::w!("STATIC"), None, WS_POPUP | WINDOW_STYLE(0x100), 0, 0, 0, 0, None, None, None, None) else { return };
+        let Some(mut c) = Canvas::new(8, 48) else { return };
+        SetTimer(None, 0, 100, None);
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            let at = POINT { x: GetSystemMetrics(SM_CXSCREEN) - 8, y: GetSystemMetrics(SM_CYSCREEN) - 48 };
+            if m.message == WM_LBUTTONDOWN {
+                let key = |vk: VIRTUAL_KEY, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } };
+                SendInput(&[key(VK_LWIN, false), key(VK_D, false), key(VK_D, true), key(VK_LWIN, true)], size_of::<INPUT>() as i32);
+            } else if m.message == WM_TIMER {
+                let mut p = POINT::default();
+                let _ = GetCursorPos(&mut p);
+                let hover = p.x >= at.x && p.y >= at.y;
+                c.clear();
+                for y in 0..48 {
+                    for x in 0..8 {
+                        // A thin divider, and a light wash under the mouse. Never fully clear, so it takes clicks.
+                        c.dot(x, y, 0x00FF_FFFF, if x == 0 { 0.45 } else if hover { 0.22 } else { 0.02 });
+                    }
+                }
+                let _ = SetWindowPos(win, Some(HWND_TOPMOST), at.x, at.y, 8, 48, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                c.show(win, Some(at));
+            }
+            DispatchMessageW(&m);
+        }
+    });
+}

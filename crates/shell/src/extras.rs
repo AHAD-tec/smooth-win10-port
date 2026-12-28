@@ -365,6 +365,7 @@ pub fn start() {
     crate::intro::start();
     crate::toys::start();
     crate::files::start();
+    crate::art::desktop_button();
     crate::season::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();
