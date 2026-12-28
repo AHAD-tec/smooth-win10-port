@@ -331,7 +331,7 @@ unsafe extern "system" fn proc(win: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
                     (c.pet, c.doing, c.left) = (3.0, Do::Sit, 3.0);
                 }
             }),
-            WM_EXITSIZEMOVE => {
+            WM_MOVE => {
                 let mut r = RECT::default();
                 let _ = GetWindowRect(win, &mut r);
                 // Borrowed already when the move is our own.
