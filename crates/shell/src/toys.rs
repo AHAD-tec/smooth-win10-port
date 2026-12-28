@@ -74,49 +74,13 @@ unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> BOOL {
     }
 }
 
-unsafe fn shape(dc: HDC, colour: u32, round: bool, x: i32, y: i32, rx: i32, ry: i32) {
-    unsafe {
-        let brush = CreateSolidBrush(COLORREF(colour));
-        let old = SelectObject(dc, brush.into());
-        SelectObject(dc, GetStockObject(NULL_PEN));
-        if round {
-            let _ = Ellipse(dc, x - rx, y - ry, x + rx, y + ry);
-        } else {
-            let _ = Rectangle(dc, x - rx, y - ry, x + rx, y + ry);
-        }
-        SelectObject(dc, old);
-        let _ = DeleteObject(brush.into());
-    }
-}
-
-/// A branch and its two children; leaves at the tips. Colours are 0x00BBGGRR.
-unsafe fn branch(dc: HDC, x: f32, y: f32, a: f32, len: f32, depth: i32, season: u32, sway: f32) {
-    unsafe {
-        let (ex, ey) = (x + a.cos() * len, y + a.sin() * len);
-        let pen = CreatePen(PS_SOLID, depth * 2, COLORREF(0x0028_466E));
-        let old = SelectObject(dc, pen.into());
-        let _ = MoveToEx(dc, x as i32, y as i32, None);
-        let _ = LineTo(dc, ex as i32, ey as i32);
-        SelectObject(dc, old);
-        let _ = DeleteObject(pen.into());
-        if depth > 1 {
-            branch(dc, ex, ey, a - 0.6 + sway, len * 0.76, depth - 1, season, sway);
-            branch(dc, ex, ey, a + 0.55 + sway, len * 0.72, depth - 1, season, sway);
-        } else {
-            let (leaf, size) = match season { 1 => (0x00FF_F0DC, 4), 2 => (0x00C8_96FF, 8), 4 => (0x0020_78DC, 6), _ => (0x0050_C846, 10) };
-            shape(dc, leaf, true, ex as i32, ey as i32, size, size - 1);
-        }
-    }
-}
-
 pub fn start() {
     std::thread::spawn(|| unsafe {
         let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let make = |ex: WINDOW_EX_STYLE, w_: i32, h: i32| {
             // 0x100 lets a STATIC window take clicks.
             let win = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP | WINDOW_STYLE(0x100), 0, 0, w_, h, None, None, None, None).unwrap_or_default();
-            let _ = SetLayeredWindowAttributes(win, COLORREF(0), 255, LWA_COLORKEY);
-            win
+                        win
         };
         let tree = make(ex, 160, 160);
         let ship = make(ex | WS_EX_TRANSPARENT, 140, 190);
@@ -126,6 +90,7 @@ pub fn start() {
         crate::extras::bind(16);
         SetTimer(None, 0, 40, None);
         let born = std::time::Instant::now();
+        let (Some(mut pot), Some(mut saucer)) = (crate::art::Canvas::new(170, 204), crate::art::Canvas::new(140, 190)) else { return };
         let mut open: Vec<(HWND, (bool, String))> = vec![];
         let mut closed: Vec<(bool, String)> = vec![];
         // Seconds into the current visit, below zero until the next one.
@@ -179,19 +144,10 @@ pub fn start() {
                     let season = crate::season::now();
                     if BONSAI.load(Relaxed) && !full {
                         let _ = ShowWindow(tree, SW_SHOWNOACTIVATE);
-                        if ticks % 5 == 0 {
-                            let dc = GetDC(Some(tree));
-                            let _ = PatBlt(dc, 0, 0, 160, 160, BLACKNESS);
-                            // It grows for two hours.
+                        if ticks % 3 == 0 {
                             let grown = (born.elapsed().as_secs_f32() / 7200.0).min(1.0);
-                            let sway = (ticks as f32 * 0.03).sin() * 0.04;
-                            branch(dc, 80.0, 138.0, -std::f32::consts::FRAC_PI_2, 24.0 + 14.0 * grown, 3 + (grown * 2.0) as i32, season, sway);
-                            shape(dc, 0x0050_64B4, false, 80, 147, 34, 10);
-                            shape(dc, 0x0070_8CDC, false, 80, 138, 40, 4);
-                            if season == 4 {
-                                shape(dc, 0x0020_78DC, true, 40 + (ticks / 5 % 17) as i32 * 4, 40 + (ticks / 5 % 25) as i32 * 4, 5, 3);
-                            }
-                            ReleaseDC(Some(tree), dc);
+                            crate::art::bonsai(&mut pot, ticks as f32 * 0.04, season, grown);
+                            pot.show(tree, None);
                         }
                     } else {
                         let _ = ShowWindow(tree, SW_HIDE);
@@ -208,25 +164,9 @@ pub fn start() {
                         let lift = away((visit - 1.8) / 2.0) - away((visit - 8.8) / 2.0);
                         let x = 30 + (gone * sw as f32) as i32;
                         let _ = SetWindowPos(ship, Some(HWND_TOPMOST), x, icon_y - 130, 140, 190, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                        let dc = GetDC(Some(ship));
-                        let _ = PatBlt(dc, 0, 0, 140, 190, BLACKNESS);
-                        if beaming {
-                            for i in 0..14 {
-                                shape(dc, if (i + ticks as i32 / 3) % 3 == 0 { 0x00C0_FFFF } else { 0x0060_E0C0 }, false, 70, 55 + i * 9, 14 + i * 3, 2);
-                            }
-                        }
-                        // The borrowed icon: a little folder.
-                        if (0.0..12.5).contains(&visit) {
-                            let y = 140 - (lift * 90.0) as i32;
-                            shape(dc, 0x0040_B4F0, false, 62, y - 14, 10, 5);
-                            shape(dc, 0x0060_D2FF, false, 70, y, 19, 14);
-                        }
-                        shape(dc, 0x00F0_E6A0, true, 70, 28, 26, 22);
-                        shape(dc, 0x00B4_A0A0, true, 70, 42, 62, 16);
-                        for i in 0..5 {
-                            shape(dc, if (i + ticks as i32 / 4) % 2 == 0 { 0x0040_40FF } else { 0x0050_FFFF }, true, 26 + i * 22, 44, 5, 4);
-                        }
-                        ReleaseDC(Some(ship), dc);
+                        let lift = (0.0..12.5).contains(&visit).then_some(lift);
+                        crate::art::ufo(&mut saucer, visit, beaming, lift);
+                        saucer.show(ship, None);
                         if visit > 12.5 {
                             visit = -240.0;
                         }

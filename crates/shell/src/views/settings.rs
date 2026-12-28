@@ -195,7 +195,7 @@ fn rows(l: &mut List, p: Page) {
             l.section("Ghost mode");
             l.pick("Glass background", "What shows through the bar", picks!(cfg.custom.bg, custom.bg; "Purple" => 0u8, "My image" => 1u8, "Windows wallpaper" => 2u8));
             l.pick("Your image", "", &[("Choose image", false, Rc::new(|c: &mut Config| { c.custom.bg = 1; c.custom.bg_pick = c.custom.bg_pick.wrapping_add(1); }) as Change)]);
-            for &i in Island::ALL {
+            for &i in Island::ALL.iter().take(11) {
                 let at = i as usize;
                 let now = cfg.custom.pads[at];
                 let size = |p: u8| Rc::new(move |c: &mut Config| c.custom.pads[at] = p) as Change;

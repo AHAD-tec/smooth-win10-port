@@ -143,6 +143,7 @@ pub fn start() {
         let button = make(w!("Files"), 56, 34, 0x301);
         let _ = SetWindowPos(button, None, 8, sh - 86, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         DragAcceptFiles(button, true);
+        crate::art::darken(button);
         let shelf = make(w!(""), 300, ROW, 0x100);
         let look = make(w!(""), 820, 620, 0x100);
         let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());

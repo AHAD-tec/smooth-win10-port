@@ -49,7 +49,7 @@ pub fn purple(bgra: &mut [u8], w: usize) {
 const SETUP: u32 = WM_APP + 1;
 const CLICK: u32 = WM_APP + 2;
 const PEEK: u32 = WM_APP + 3;
-const SIZE_PX: i32 = 220;
+const SIZE_PX: i32 = 300;
 
 fn file() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("smooth-custom-keys.txt")
@@ -328,19 +328,26 @@ unsafe fn frame(win: HWND, dc: HDC, bits: *mut u32, at: POINT, t: f32, snap: &[u
         for (i, o) in out.iter_mut().enumerate() {
             let (x, y) = ((i as i32 % n) as f32 - half, (i as i32 / n) as f32 - half);
             let d = (x * x + y * y).sqrt().max(1.0);
-            let off = d - t * (half - 24.0);
-            let env = (1.0 - off.abs() / 22.0).max(0.0) * (1.0 - t);
-            if env <= 0.0 {
+            let off = d - t * (half - 30.0);
+            let env = (-(off / 26.0).powi(2)).exp() * (1.0 - t).powf(1.3) * ((half - d) / 16.0).clamp(0.0, 1.0);
+            if env <= 0.01 {
                 *o = 0;
                 continue;
             }
-            let wave = (off * 0.3).sin() * env * 16.0;
-            let sx = (half + x + x / d * wave).clamp(0.0, n as f32 - 1.0) as i32;
-            let sy = (half + y + y / d * wave).clamp(0.0, n as f32 - 1.0) as i32;
-            let p = snap[(sy * n + sx) as usize];
-            let alpha = (env * 5.0).min(1.0);
-            let shine = wave.max(0.0) * 5.0;
-            let c = |s: u32| ((((p >> s) & 255) as f32 + shine).min(255.0) * alpha) as u32;
+            let wave = (off * 0.27).sin() * env * 18.0;
+            let sx = (half + x + x / d * wave).clamp(0.0, n as f32 - 2.0);
+            let sy = (half + y + y / d * wave).clamp(0.0, n as f32 - 2.0);
+            let (ix, iy, fx, fy) = (sx as usize, sy as usize, sx.fract(), sy.fract());
+            let at = |a: usize, b: usize, s: u32| ((snap[b * n as usize + a] >> s) & 255) as f32;
+            let alpha = (env * 6.0).min(1.0);
+            // Light from the upper left catches the crests.
+            let facing = (-(x + y) / d * 0.7).max(0.0) + 0.35;
+            let shine = (wave.max(0.0) / 18.0).powi(2) * 150.0 * facing;
+            let c = |s: u32| {
+                let top = at(ix, iy, s) * (1.0 - fx) + at(ix + 1, iy, s) * fx;
+                let low = at(ix, iy + 1, s) * (1.0 - fx) + at(ix + 1, iy + 1, s) * fx;
+                ((top * (1.0 - fy) + low * fy + shine).min(255.0) * alpha) as u32
+            };
             *o = (alpha * 255.0) as u32 * 0x0100_0000 | c(16) << 16 | c(8) << 8 | c(0);
         }
         let size = SIZE { cx: n, cy: n };

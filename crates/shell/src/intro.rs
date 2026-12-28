@@ -17,37 +17,42 @@ pub fn start() {
         }
         let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-        let Ok(win) = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP, 0, 0, sw, sh, None, None, None, None) else { return };
-        let _ = SetLayeredWindowAttributes(win, COLORREF(0x0001_0101), 235, LWA_COLORKEY);
+        let Ok(win) = CreateWindowExW(ex, w!("STATIC"), None, WS_POPUP, 0, 0, sw, 320, None, None, None, None) else { return };
+        let Some(mut c) = crate::art::Canvas::new(sw, 320) else { return };
         let _ = ShowWindow(win, SW_SHOWNOACTIVATE);
-        let dc = GetDC(Some(win));
-        let fill = |colour: u32| {
-            let b = CreateSolidBrush(COLORREF(colour));
-            FillRect(dc, &RECT { left: 0, top: 0, right: sw, bottom: sh }, b);
-            let _ = DeleteObject(b.into());
-        };
-        let (cx, cy) = (sw / 2, sh - 60);
-        for f in 0..30 {
-            // 0x010101 is the see-through colour; two frames are pure impact.
-            fill(match f { 0 | 3 => 0x00FF_FFFF, 1 | 2 => 0x0000_0000, _ => 0x0001_0101 });
-            let pen = CreatePen(PS_SOLID, if f < 4 { 9 } else { 4 }, COLORREF(if f == 1 || f == 2 { 0x00FF_FFFF } else { 0x00FF_70B0 }));
-            let old = SelectObject(dc, pen.into());
-            let hollow = SelectObject(dc, GetStockObject(NULL_BRUSH));
-            for i in 0..64 {
-                let a = (i as f32 * 0.0981 + (f % 2) as f32 * 0.04) + std::f32::consts::PI;
-                let from = 90.0 + f as f32 * 34.0 + ((i * 53) % 160) as f32;
-                let to = from + 500.0 - f as f32 * 14.0;
-                let _ = MoveToEx(dc, cx + (a.cos() * from) as i32, cy + (a.sin() * from) as i32, None);
-                let _ = LineTo(dc, cx + (a.cos() * to) as i32, cy + (a.sin() * to) as i32);
+        let started = std::time::Instant::now();
+        loop {
+            let t = started.elapsed().as_secs_f32() / 1.6;
+            if t >= 1.0 {
+                break;
             }
-            let r = f * 46;
-            let _ = Ellipse(dc, cx - r, cy - r / 2, cx + r, cy + r / 2);
-            SelectObject(dc, hollow);
-            SelectObject(dc, old);
-            let _ = DeleteObject(pen.into());
-            std::thread::sleep(Duration::from_millis(33));
+            c.clear();
+            let ease = 1.0 - (1.0 - t).powi(3);
+            let fade = (1.0 - t).powf(1.5);
+            for y in 0..320 {
+                let dy = (y - 295) as f32;
+                for x in 0..sw {
+                    let dx = (x - sw / 2) as f32;
+                    let d = dx.hypot(dy * 3.2);
+                    let ring = (-((d - ease * sw as f32 * 0.62) / 38.0).powi(2)).exp();
+                    let echo = (-((d - ease * sw as f32 * 0.4) / 16.0).powi(2)).exp() * 0.6;
+                    let beam = (-(dy / (3.0 + 30.0 * fade)).powi(2)).exp() * (1.0 - (dx.abs() / (ease * sw as f32 * 0.6 + 1.0)).powi(2)).max(0.0);
+                    let a = (ring + echo + beam) * fade;
+                    if a > 0.01 {
+                        let rgb = if beam > 0.5 { 0xFF_EEFF } else if ring > echo { 0xA0_7CFF } else { 0xFF_74C0 };
+                        c.dot(x, y, rgb, a);
+                    }
+                }
+            }
+            for i in 0..46 {
+                let f = i as f32;
+                let x = sw as f32 / 2.0 + (f * 2.399).cos() * ease * (120.0 + (f * 37.0) % 620.0);
+                let y = 295.0 - ease * (40.0 + (f * 53.0) % 240.0);
+                c.glow(x, y, 4.0 + f % 4.0, 0xD8_C8FF, fade);
+            }
+            c.show(win, Some(POINT { x: 0, y: sh - 320 }));
+            std::thread::sleep(Duration::from_millis(12));
         }
-        ReleaseDC(Some(win), dc);
         let _ = DestroyWindow(win);
     });
 }

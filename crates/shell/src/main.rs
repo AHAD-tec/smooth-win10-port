@@ -9,6 +9,7 @@ mod intro;
 mod toys;
 mod files;
 mod dock;
+mod art;
 mod season;
 mod acts;
 mod app;

@@ -85,7 +85,7 @@ pub fn start() {
         let hole = window(WS_EX_LAYERED);
         DragAcceptFiles(hole, true);
         let fire = window(WS_EX_LAYERED | WS_EX_TRANSPARENT);
-        let _ = SetLayeredWindowAttributes(fire, COLORREF(0), 235, LWA_COLORKEY);
+        let (Some(mut flames), Some(mut mask)) = (crate::art::Canvas::new(380, 170), crate::art::Canvas::new(380, 170)) else { return };
         let dc = CreateCompatibleDC(None);
         let mut info = BITMAPINFO::default();
         info.bmiHeader = BITMAPINFOHEADER { biSize: 40, biWidth: N, biHeight: -N, biPlanes: 1, biBitCount: 32, ..Default::default() };
@@ -93,7 +93,7 @@ pub fn start() {
         let Ok(bmp) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) else { return };
         SelectObject(dc, bmp.into());
         let px = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (N * N) as usize);
-        let font = CreateFontW(44, 0, 0, 0, 900, 1, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+        let font = CreateFontW(44, 0, 0, 0, 900, 1, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let mut at = POINT { x: sw - N - 8, y: sh - N - 4 };
         if let Ok(s) = std::fs::read_to_string(saved()) {
@@ -203,31 +203,11 @@ pub fn start() {
                         }
                     }
                     if COMBO.load(Relaxed) && combo >= 15 {
-                        let _ = SetWindowPos(fire, Some(HWND_TOPMOST), sw / 2 - 130, sh - 170, 260, 110, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                        let wdc = GetDC(Some(fire));
-                        let _ = PatBlt(wdc, 0, 0, 260, 110, BLACKNESS);
-                        // Flames grow with the combo. Colours are 0x00BBGGRR.
-                        let heat = (combo.min(150) / 3) as i32;
-                        for (colour, scale) in [(0x0020_40E0u32, 10), (0x0000_90FF, 7), (0x0040_E0FF, 4)] {
-                            let brush = CreateSolidBrush(COLORREF(colour));
-                            let old = SelectObject(wdc, brush.into());
-                            let pen = SelectObject(wdc, GetStockObject(NULL_PEN));
-                            for i in 0..11 {
-                                let wave = ((t * 13.0 + i as f32 * 2.1).sin() * 9.0) as i32;
-                                let (x, top) = (30 + i * 20, 110 - (heat / 2 + 18 + wave) * scale / 10);
-                                let _ = Ellipse(wdc, x - scale * 2, top, x + scale * 2, 130);
-                            }
-                            SelectObject(wdc, pen);
-                            SelectObject(wdc, old);
-                            let _ = DeleteObject(brush.into());
-                        }
-                        let old = SelectObject(wdc, font.into());
-                        SetBkMode(wdc, TRANSPARENT);
-                        SetTextColor(wdc, COLORREF(0x00FF_FFFF));
-                        let text: Vec<u16> = format!("COMBO x{combo}").encode_utf16().collect();
-                        let _ = TextOutW(wdc, 22, 4, &text);
-                        SelectObject(wdc, old);
-                        ReleaseDC(Some(fire), wdc);
+                        crate::art::fire(&mut flames, t, (combo as f32 / 120.0).min(1.0));
+                        let colour = [0xFF_FFFF, 0xFF_E878, 0xFF_A83C][(combo / 50).min(2) as usize];
+                        crate::art::words(&mut flames, &mut mask, font, &format!("COMBO x{combo}"), 90, 8, colour);
+                        let _ = SetWindowPos(fire, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                        flames.show(fire, Some(POINT { x: sw / 2 - 190, y: sh - 218 }));
                     } else {
                         let _ = ShowWindow(fire, SW_HIDE);
                     }

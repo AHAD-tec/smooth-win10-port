@@ -216,6 +216,7 @@ pub fn start() {
         let sh = GetSystemMetrics(SM_CYSCREEN);
         let bar = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), None, WS_POPUP | WS_CLIPCHILDREN, 8, sh - 46, 236, 34, None, None, None, None).unwrap_or_default();
         let _ = SetWindowRgn(bar, Some(CreateRoundRectRgn(0, 0, 236, 34, 34, 34)), true);
+        crate::art::darken(bar);
         let part = |class: PCWSTR, label: &str, style: u32, x: i32, y: i32, w_: i32, h: i32| {
             let c = child(bar, class, label, style, y, h);
             let _ = SetWindowPos(c, None, x, y, w_, h, SWP_NOZORDER);
@@ -320,6 +321,7 @@ pub fn start() {
             if m.message == WM_HOTKEY && ON.load(Relaxed) {
                 if !IsWindow(Some(win)).as_bool() {
                     win = CreateWindowExW(WS_EX_TOPMOST, w!("STATIC"), w!("Ask AI"), WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, 200, 100, 536, 560, None, None, None, None).unwrap_or_default();
+                    crate::art::darken(win);
                     let saved = std::fs::read_to_string(file("smooth-ai.txt")).unwrap_or_default();
                     let mut lines = saved.lines();
                     child(win, w!("STATIC"), "NVIDIA API key", 0, 8, 18);
