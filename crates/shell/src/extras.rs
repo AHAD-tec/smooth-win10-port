@@ -364,6 +364,7 @@ pub fn start() {
     crate::ai::start();
     crate::intro::start();
     crate::toys::start();
+    crate::art::desktop_button();
     crate::files::start();
     crate::art::desktop_button();
     crate::art::desktop_button();
