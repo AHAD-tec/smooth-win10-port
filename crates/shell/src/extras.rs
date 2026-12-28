@@ -106,7 +106,7 @@ pub fn apply(c: &Custom) {
     crate::files::FAN.store(c.fan, Relaxed);
     crate::files::POP.store(c.popout, Relaxed);
     crate::files::LOOK.store(c.look, Relaxed);
-    crate::toys::UFO.store(c.ufo, Relaxed);
+    crate::toys::UFO.store(false, Relaxed);
     crate::toys::BONSAI.store(c.bonsai, Relaxed);
     crate::season::PICK.store(c.season as u32, Relaxed);
     crate::play::PORTAL.store(c.portal, Relaxed);
@@ -366,8 +366,6 @@ pub fn start() {
     crate::toys::start();
     crate::art::desktop_button();
     crate::files::start();
-    crate::art::desktop_button();
-    crate::art::desktop_button();
     crate::season::start();
     std::thread::spawn(|| unsafe {
         let mut m = MSG::default();

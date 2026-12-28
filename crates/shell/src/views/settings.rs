@@ -228,12 +228,11 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Ask AI bar", "A pill on the bar", cfg.bar.order.contains(&Island::Prompt), |c| if c.bar.order.contains(&Island::Prompt) { c.bar.order.retain(|i| *i != Island::Prompt) } else { c.bar.order.push(Island::Prompt) });
             l.toggle("Boot intro", "Anime impact when the bar starts", cfg.custom.intro, |c| c.custom.intro ^= true);
             l.toggle("Undo close", "Ctrl + Alt + U reopens the last closed app or folder", cfg.custom.undo, |c| c.custom.undo ^= true);
-            l.toggle("UFO visits", "Every few minutes, or Ctrl + Alt + Y", cfg.custom.ufo, |c| c.custom.ufo ^= true);
             l.toggle("Bonsai", "Grows while your PC is on; drag it anywhere", cfg.custom.bonsai, |c| c.custom.bonsai ^= true);
             l.toggle("Folder fan", "A pill on the bar", cfg.bar.order.contains(&Island::Files), |c| if c.bar.order.contains(&Island::Files) { c.bar.order.retain(|i| *i != Island::Files) } else { c.bar.order.push(Island::Files) });
             l.toggle("Download pop-out", "New downloads hop up, ready to drag", cfg.custom.popout, |c| c.custom.popout ^= true);
             l.toggle("Quick look", "Space previews the selected file in Explorer", cfg.custom.look, |c| c.custom.look ^= true);
-            for (i, name) in ["Zap", "Bubble", "Destroyer", "Ask AI", "Select menu", "Undo close", "UFO"].into_iter().enumerate() {
+            for (i, name) in ["Zap", "Bubble", "Destroyer", "Ask AI", "Select menu", "Undo close"].into_iter().enumerate() {
                 l.pick(name, &crate::extras::label(i + 2), &[("Record new", false, Rc::new(move |_: &mut Config| crate::extras::record(i + 2)) as Change)]);
             }
             l.toggle("Lightning zap", "Ctrl + Alt + Z strikes a frozen app dead", cfg.custom.zap, |c| c.custom.zap ^= true);

@@ -297,7 +297,6 @@ pub fn start() {
                     // Pointing at an icon on the wheel picks it.
                     if !list.is_empty() {
                         wheel(ring, &list, sel);
-                        wheel(ring, &list, sel);
                         let mut c = POINT::default();
                         let _ = GetCursorPos(&mut c);
                         if c != from {
